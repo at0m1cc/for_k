@@ -1,0 +1,856 @@
+(function () {
+  'use strict';
+
+  var D = window.VTM_DATA;
+
+  /* ---------------------------------------------------------------
+   * Утилиты
+   * ------------------------------------------------------------- */
+  function $(s, el) { return (el || document).querySelector(s); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function uid() { return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); }
+  function num(v, d) { v = Number(v); return isFinite(v) ? v : (d || 0); }
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function getp(o, p) {
+    return p.split('.').reduce(function (a, k) { return a == null ? undefined : a[k]; }, o);
+  }
+  function setp(o, p, v) {
+    var ks = p.split('.'), a = o;
+    for (var i = 0; i < ks.length - 1; i++) a = a[ks[i]];
+    a[ks[ks.length - 1]] = v;
+  }
+
+  var LS = {
+    get: function (k, d) {
+      try { var v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; }
+    },
+    set: function (k, v) {
+      try { localStorage.setItem(k, JSON.stringify(v)); return true; }
+      catch (e) { toast('Не удалось сохранить: нет места в памяти'); return false; }
+    },
+    del: function (k) { try { localStorage.removeItem(k); } catch (e) { /* ignore */ } }
+  };
+
+  /* ---------------------------------------------------------------
+   * Состояние
+   * ------------------------------------------------------------- */
+  var ch = null;                // текущий персонаж
+  var tab = 'profile';
+  var settings = { bgColor: '#0b0b0d', bgImage: null };
+  var saveTimer = null;
+  var pendingOk = null;
+
+  var LIST_KEYS = ['disciplines', 'backgrounds', 'merits', 'flaws', 'others', 'rituals', 'discPaths'];
+
+  function newChar() {
+    var attrs = {}, abil = {};
+    D.ATTR_GROUPS.forEach(function (g) { g.items.forEach(function (it) { attrs[it[0]] = 1; }); });
+    D.ABIL_GROUPS.forEach(function (g) { g.items.forEach(function (it) { abil[it[0]] = 0; }); });
+    return {
+      v: 1,
+      id: uid(),
+      edition: 'vtm',
+      maxDots: 5,
+      profile: { name: '', player: '', chronicle: '', age: '', sex: '', nature: '', demeanor: '', concept: '', clan: '', generation: '13-е', sire: '' },
+      attrs: attrs,
+      abil: abil,
+      disciplines: [],
+      backgrounds: [],
+      virtues: { conscience: 1, selfControl: 1, courage: 1 },
+      merits: [],
+      flaws: [],
+      pathName: 'Человечность',
+      path: 0,
+      pillar: '',
+      willpower: 0,
+      willpowerTemp: 0,
+      bloodMax: 0,
+      blood: 0,
+      perTurn: 1,
+      health: [0, 0, 0, 0, 0, 0, 0],
+      flaw: '',
+      xpTotal: 0,
+      xpSpent: 0,
+      xpNotes: '',
+      others: [],
+      history: '',
+      goals: '',
+      rituals: [],
+      discPaths: [],
+      allies: '',
+      gear: '',
+      appearanceText: '',
+      image: null,
+      notes: '',
+      freebies: { active: false, total: 15, snap: null }
+    };
+  }
+
+  function normalize(src) {
+    src = (src && typeof src === 'object') ? src : {};
+    var c = newChar();
+    var nested = { profile: 1, attrs: 1, abil: 1, virtues: 1, freebies: 1 };
+    Object.keys(src).forEach(function (k) {
+      if (!nested[k] && LIST_KEYS.indexOf(k) < 0 && k !== 'health') c[k] = src[k];
+    });
+    ['profile', 'attrs', 'abil', 'virtues', 'freebies'].forEach(function (k) {
+      if (src[k] && typeof src[k] === 'object') Object.assign(c[k], src[k]);
+    });
+    LIST_KEYS.forEach(function (k) {
+      c[k] = Array.isArray(src[k]) ? src[k].map(function (it) {
+        it = it || {};
+        return { id: it.id || uid(), name: String(it.name == null ? '' : it.name), value: num(it.value, 0) };
+      }) : [];
+    });
+    if (Array.isArray(src.health) && src.health.length === 7) {
+      c.health = src.health.map(function (x) { return clamp(num(x, 0), 0, 3); });
+    }
+    if (!D.EDITIONS[c.edition]) c.edition = 'vtm';
+    c.maxDots = clamp(num(c.maxDots, 5), 5, 10);
+    Object.keys(c.attrs).forEach(function (k) { c.attrs[k] = clamp(num(c.attrs[k], 1), 1, 10); });
+    Object.keys(c.abil).forEach(function (k) { c.abil[k] = clamp(num(c.abil[k], 0), 0, 10); });
+    Object.keys(c.virtues).forEach(function (k) { c.virtues[k] = clamp(num(c.virtues[k], 1), 1, 10); });
+    ['path', 'willpower', 'willpowerTemp', 'bloodMax', 'blood', 'perTurn', 'xpTotal', 'xpSpent'].forEach(function (k) { c[k] = num(c[k], 0); });
+    c.id = c.id || uid();
+    return c;
+  }
+
+  /* ---------------------------------------------------------------
+   * Хранилище
+   * ------------------------------------------------------------- */
+  function persist() {
+    if (!ch) return;
+    clearTimeout(saveTimer);
+    LS.set('vtm.c.' + ch.id, ch);
+    var ids = LS.get('vtm.ids', []);
+    if (ids.indexOf(ch.id) < 0) { ids.push(ch.id); LS.set('vtm.ids', ids); }
+    LS.set('vtm.cur', ch.id);
+  }
+  function saveSoon() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(persist, 250);
+  }
+  function saveSettings() { LS.set('vtm.settings', settings); }
+
+  /* ---------------------------------------------------------------
+   * Уведомления и диалоги
+   * ------------------------------------------------------------- */
+  var toastTimer = null;
+  function toast(msg) {
+    var t = $('#toast');
+    if (!t) return;
+    t.textContent = msg;
+    t.classList.remove('hidden');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.classList.add('hidden'); }, 2300);
+  }
+  function askConfirm(text, okLabel, onOk) {
+    var m = $('#modal');
+    pendingOk = onOk;
+    m.innerHTML = '<div class="box"><p>' + esc(text) + '</p><div class="row">' +
+      '<button class="btn" data-act="modal-cancel">Отмена</button>' +
+      '<button class="btn danger" data-act="modal-ok">' + esc(okLabel) + '</button></div></div>';
+    m.classList.remove('hidden');
+  }
+  function closeModal() { $('#modal').classList.add('hidden'); pendingOk = null; }
+
+  /* ---------------------------------------------------------------
+   * Шаблонные помощники
+   * ------------------------------------------------------------- */
+  function track(path, value, max, min, cls) {
+    var h = '<span class="trk ' + (cls || '') + '" data-path="' + path + '" data-min="' + (min || 0) + '">';
+    for (var i = 1; i <= max; i++) {
+      h += '<button type="button" class="pip' + (i <= value ? ' on' : '') + '" data-v="' + i + '" aria-label="' + i + '"></button>';
+    }
+    return h + '</span>';
+  }
+  function traitRow(label, path, value, max, min) {
+    return '<div class="trow' + (max > 5 ? ' wide' : '') + '"><span class="tl">' + esc(label) + '</span>' + track(path, value, max, min) + '</div>';
+  }
+  function stepper(path, val, min, max) {
+    var a = ' data-act="step" data-path="' + path + '" data-min="' + min + '" data-max="' + max + '"';
+    return '<span class="stepper"><button type="button"' + a + ' data-d="-1">−</button><b>' + val +
+      '</b><button type="button"' + a + ' data-d="1">+</button></span>';
+  }
+  function optionHtml(v, l, cur) {
+    return '<option value="' + esc(v) + '"' + (String(v) === String(cur) ? ' selected' : '') + '>' + esc(l) + '</option>';
+  }
+  function selectField(label, path, options, o) {
+    o = o || {};
+    var cur = getp(ch, path);
+    var found = false;
+    var h = '<label class="fld"><span>' + esc(label) + '</span><select data-bind="' + path + '"' +
+      (o.num ? ' data-num="1"' : '') + (o.rerender ? ' data-rerender="1"' : '') + '>';
+    if (o.empty !== false) h += '<option value="">—</option>';
+    options.forEach(function (opt) {
+      if (opt && opt.group) {
+        h += '<optgroup label="' + esc(opt.group) + '">';
+        opt.items.forEach(function (it) { if (it === cur) found = true; h += optionHtml(it, it, cur); });
+        h += '</optgroup>';
+      } else {
+        var v = Array.isArray(opt) ? opt[0] : opt;
+        var l = Array.isArray(opt) ? opt[1] : opt;
+        if (String(v) === String(cur)) found = true;
+        h += optionHtml(v, l, cur);
+      }
+    });
+    if (!found && cur !== '' && cur != null) h += optionHtml(cur, cur, cur);
+    return h + '</select></label>';
+  }
+  function textField(label, path, o) {
+    o = o || {};
+    var v = getp(ch, path);
+    if (o.num && !v) v = '';
+    return '<label class="fld"><span>' + esc(label) + '</span><input type="text" data-bind="' + path + '"' +
+      (o.num ? ' data-num="1" inputmode="numeric"' : '') + (o.list ? ' list="' + o.list + '"' : '') +
+      ' value="' + esc(v) + '"' + (o.ph ? ' placeholder="' + esc(o.ph) + '"' : '') + ' autocomplete="off"></label>';
+  }
+  function areaField(label, path, rows) {
+    return '<label class="fld"><span>' + esc(label) + '</span><textarea data-bind="' + path + '" rows="' + (rows || 5) + '">' +
+      esc(getp(ch, path)) + '</textarea></label>';
+  }
+  function listBlock(title, key, o) {
+    var h = '<section class="card"><h2>' + esc(title) + '</h2>';
+    ch[key].forEach(function (it, i) {
+      h += '<div class="lrow"><input type="text" data-bind="' + key + '.' + i + '.name" placeholder="' + esc(o.ph) + '"' +
+        (o.dl ? ' list="' + o.dl + '"' : '') + ' value="' + esc(it.name) + '" autocomplete="off">' +
+        '<button type="button" class="del" data-act="del" data-key="' + key + '" data-i="' + i + '" aria-label="Удалить">×</button>' +
+        '<div class="sub">' +
+        (o.cost
+          ? '<span class="tl" style="color:var(--mut)">Очки</span>' + stepper(key + '.' + i + '.value', it.value, 1, 7)
+          : track(key + '.' + i + '.value', it.value, o.max, 0)) +
+        '</div></div>';
+    });
+    h += '<button type="button" class="add" data-act="add" data-key="' + key + '">＋ Добавить</button></section>';
+    return h;
+  }
+  function sumGroup(obj, g, base) {
+    return g.items.reduce(function (s, it) { return s + (num(obj[it[0]], base) - base); }, 0);
+  }
+  function sumList(list) { return list.reduce(function (s, it) { return s + num(it.value, 0); }, 0); }
+  function edition() { return D.EDITIONS[ch.edition] || D.EDITIONS.vtm; }
+
+  /* ---------------------------------------------------------------
+   * Вкладки
+   * ------------------------------------------------------------- */
+  function tabProfile() {
+    var ed = edition();
+    var edOpts = Object.keys(D.EDITIONS).map(function (k) { return [k, D.EDITIONS[k].name]; });
+    var h = '<section class="card"><h2>Игра</h2>' +
+      selectField('Издание', 'edition', edOpts, { rerender: 1, empty: false }) +
+      selectField('Максимум точек на черту', 'maxDots', [5, 6, 7, 8, 9, 10], { rerender: 1, empty: false, num: 1 }) +
+      '</section>';
+    h += '<section class="card"><h2>Профиль</h2>' +
+      textField('Имя', 'profile.name') +
+      '<div class="two">' + textField('Игрок', 'profile.player') + textField('Хроника', 'profile.chronicle') + '</div>' +
+      '<div class="two">' + textField('Возраст', 'profile.age') + textField('Пол', 'profile.sex') + '</div>' +
+      selectField('Натура', 'profile.nature', D.NATURES) +
+      selectField('Маска', 'profile.demeanor', D.NATURES) +
+      selectField('Амплуа', 'profile.concept', D.CONCEPTS);
+    if (ed.vamp) {
+      h += selectField('Клан', 'profile.clan', D.CLAN_GROUPS) +
+        '<div class="two">' + selectField('Поколение', 'profile.generation', D.GENERATIONS) + textField('Сир', 'profile.sire') + '</div>';
+    } else {
+      h += textField(ed.groupLabel || 'Группа', 'profile.clan');
+    }
+    return h + '</section>';
+  }
+
+  function tabTraits() {
+    var M = ch.maxDots;
+    var h = '<section class="card"><h2>Характеристики</h2>';
+    D.ATTR_GROUPS.forEach(function (g) {
+      h += '<h3><span>' + g.title + '</span><span class="sum">' + sumGroup(ch.attrs, g, 1) + '</span></h3>';
+      g.items.forEach(function (it) { h += traitRow(it[1], 'attrs.' + it[0], ch.attrs[it[0]], M, 1); });
+    });
+    h += '</section><section class="card"><h2>Способности</h2>';
+    D.ABIL_GROUPS.forEach(function (g) {
+      h += '<h3><span>' + g.title + '</span><span class="sum">' + sumGroup(ch.abil, g, 0) + '</span></h3>';
+      g.items.forEach(function (it) { h += traitRow(it[1], 'abil.' + it[0], ch.abil[it[0]], M, 0); });
+    });
+    return h + '</section>';
+  }
+
+  function tabAdv() {
+    var ed = edition(), M = ch.maxDots;
+    var h = listBlock(ed.powerLabel || 'Дисциплины', 'disciplines', { ph: 'Название', dl: 'dl-disc', max: M }) +
+      listBlock('Факты биографии', 'backgrounds', { ph: 'Название', dl: 'dl-bg', max: M });
+    h += '<section class="card"><h2>Добродетели</h2>';
+    D.VIRTUES.forEach(function (v) { h += traitRow(v[1], 'virtues.' + v[0], ch.virtues[v[0]], M, 1); });
+    return h + '</section>';
+  }
+
+  function tabStatus() {
+    var ed = edition();
+    var perm = clamp(ch.willpower, 0, 10);
+    ch.willpowerTemp = clamp(ch.willpowerTemp, 0, perm);
+    ch.blood = clamp(ch.blood, 0, ch.bloodMax);
+
+    var h = '<section class="card"><h2>Человечность / Путь</h2>' +
+      selectField('Путь', 'pathName', D.PATHS, { empty: false }) +
+      traitRow('Значение', 'path', ch.path, 10, 0) +
+      textField('Столп', 'pillar') + '</section>';
+
+    h += '<section class="card"><h2>Сила воли</h2>' +
+      traitRow('Постоянная', 'willpower', perm, 10, 0) +
+      '<h3><span>Текущая</span></h3>' +
+      (perm > 0 ? '<div class="trow wide"><span class="tl"></span>' + track('willpowerTemp', ch.willpowerTemp, perm, 0, 'sq') + '</div>'
+        : '<div class="legend">Сначала задай постоянную силу воли.</div>') +
+      '</section>';
+
+    h += '<section class="card"><h2>' + esc(ed.poolLabel || 'Запас крови') + '</h2>' +
+      '<div class="trow"><span class="tl">Максимум</span>' + stepper('bloodMax', ch.bloodMax, 0, 50) +
+      '<button type="button" class="fix" data-act="roll-blood" style="padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card2);color:var(--txt);font:inherit">🎲 d10</button></div>' +
+      '<div class="trow"><span class="tl">Предел траты в ход</span>' + stepper('perTurn', ch.perTurn, 0, 50) + '</div>' +
+      (ch.bloodMax > 0
+        ? '<h3><span>Текущий запас</span><span class="sum">' + ch.blood + '/' + ch.bloodMax + '</span></h3>' + track('blood', ch.blood, ch.bloodMax, 0, 'sq blood')
+        : '<div class="legend">Задай максимум или брось d10.</div>') +
+      '</section>';
+
+    h += '<section class="card"><h2>Здоровье</h2>';
+    D.HEALTH.forEach(function (lv, i) {
+      var s = ch.health[i] || 0;
+      h += '<div class="hrow"><span class="hl">' + esc(lv[0]) + '</span><span class="hp">' + esc(lv[1]) + '</span>' +
+        '<button type="button" class="hbox s' + s + '" data-act="health" data-i="' + i + '" aria-label="' + esc(lv[0]) + '">' +
+        ['', '/', '✕', '✱'][s] + '</button></div>';
+    });
+    h += '<div class="legend">Нажимай на ячейку: / ударный, ✕ летальный, ✱ аггравированный, пусто — нет урона.</div></section>';
+
+    h += listBlock('Достоинства', 'merits', { ph: 'Достоинство', cost: true }) +
+      listBlock('Недостатки', 'flaws', { ph: 'Недостаток', cost: true });
+
+    h += '<section class="card"><h2>Изъян</h2>' + areaField('', 'flaw', 3) + '</section>';
+
+    h += '<section class="card"><h2>Опыт</h2><div class="two">' +
+      textField('Всего', 'xpTotal', { num: 1, ph: '0' }) + textField('Потрачено', 'xpSpent', { num: 1, ph: '0' }) +
+      '</div><div class="trow"><span class="tl">Осталось</span><b id="xpLeft">' + (ch.xpTotal - ch.xpSpent) + '</b></div>' +
+      areaField('Заметки об опыте', 'xpNotes', 3) + '</section>';
+    return h;
+  }
+
+  function tabNotes() {
+    var h = listBlock('Другие параметры', 'others', { ph: 'Параметр', max: 10 });
+    h += '<section class="card"><h2>История</h2>' + areaField('', 'history', 6) + '</section>';
+    h += '<section class="card"><h2>Цели</h2>' + areaField('', 'goals', 4) + '</section>';
+    h += listBlock('Ритуалы', 'rituals', { ph: 'Название ритуала', max: 9 });
+    h += listBlock('Пути дисциплин', 'discPaths', { ph: 'Путь', max: ch.maxDots });
+    h += '<section class="card"><h2>Союзники и контакты</h2>' + areaField('', 'allies', 5) + '</section>';
+    h += '<section class="card"><h2>Имущество и снаряжение</h2>' + areaField('', 'gear', 5) + '</section>';
+    h += '<section class="card"><h2>Описание внешности</h2>' +
+      (ch.image ? '<img class="portrait" alt="Портрет" src="' + ch.image + '">' : '') +
+      areaField('', 'appearanceText', 4) +
+      '<button type="button" class="btn" data-act="pick-img">Загрузить изображение персонажа</button>' +
+      (ch.image ? '<button type="button" class="btn danger" data-act="del-img">Убрать изображение</button>' : '') +
+      '</section>';
+    h += '<section class="card"><h2>Заметки</h2>' + areaField('', 'notes', 6) + '</section>';
+    return h;
+  }
+
+  /* ---------- Создание персонажа ---------- */
+  function sortedEq(arr, target) {
+    return arr.slice().sort(function (a, b) { return b - a; }).join() === target.join();
+  }
+
+  function calc() {
+    var a = D.ATTR_GROUPS.map(function (g) { return sumGroup(ch.attrs, g, 1); });
+    var b = D.ABIL_GROUPS.map(function (g) { return sumGroup(ch.abil, g, 0); });
+    var maxAbil = 0;
+    D.ABIL_GROUPS.forEach(function (g) { g.items.forEach(function (it) { maxAbil = Math.max(maxAbil, ch.abil[it[0]]); }); });
+    var v = ch.virtues;
+    return {
+      a: a, b: b, maxAbil: maxAbil,
+      disc: sumList(ch.disciplines),
+      bg: sumList(ch.backgrounds),
+      vir: v.conscience + v.selfControl + v.courage - 3,
+      humanity: v.conscience + v.selfControl,
+      courage: v.courage
+    };
+  }
+
+  function chk(ok, text, extra) {
+    return '<div class="chk' + (ok ? ' ok' : '') + '"><span class="mark">' + (ok ? '✓' : '') + '</span><div class="txt">' + text + '</div>' + (extra || '') + '</div>';
+  }
+  function fixBtn(what, label) {
+    return '<button type="button" class="fix" data-act="fix" data-what="' + what + '">' + (label || 'Фикс') + '</button>';
+  }
+
+  function takeSnap() {
+    var s = { attrs: Object.assign({}, ch.attrs), abil: Object.assign({}, ch.abil), virtues: Object.assign({}, ch.virtues), path: ch.path, willpower: ch.willpower, lists: {} };
+    ['disciplines', 'backgrounds', 'merits', 'flaws'].forEach(function (k) {
+      s.lists[k] = {};
+      ch[k].forEach(function (it) { s.lists[k][it.id] = it.value; });
+    });
+    return s;
+  }
+  function deltaObj(cur, snap) {
+    var n = 0;
+    Object.keys(cur).forEach(function (k) { n += Math.max(0, num(cur[k]) - num(snap[k])); });
+    return n;
+  }
+  function deltaList(k, snap) {
+    var n = 0;
+    ch[k].forEach(function (it) { n += Math.max(0, it.value - num(snap.lists[k][it.id])); });
+    return n;
+  }
+  function freebieInfo() {
+    var f = ch.freebies;
+    if (!f || !f.active || !f.snap) return null;
+    var C = D.FREEBIE_COST, s = f.snap;
+    var rows = [
+      ['Характеристики', deltaObj(ch.attrs, s.attrs), C.attr],
+      ['Способности', deltaObj(ch.abil, s.abil), C.abil],
+      ['Дисциплины', deltaList('disciplines', s), C.disc],
+      ['Факты биографии', deltaList('backgrounds', s), C.bg],
+      ['Добродетели', deltaObj(ch.virtues, s.virtues), C.virt],
+      ['Человечность/Путь', Math.max(0, ch.path - s.path), C.path],
+      ['Сила воли', Math.max(0, ch.willpower - s.willpower), C.will]
+    ];
+    var cost = rows.reduce(function (acc, r) { return acc + r[1] * r[2]; }, 0);
+    var merits = deltaList('merits', s);
+    var flaws = Math.min(7, deltaList('flaws', s));
+    return { rows: rows, merits: merits, flaws: flaws, spent: cost + merits - flaws };
+  }
+
+  function tabCreate() {
+    var c = calc();
+    var h = '<section class="card"><h2>Чеклист создания</h2>' +
+      chk(sortedEq(c.a, [7, 5, 3]), 'Точки по характеристикам 7/5/3<small>факт ' + c.a.join('/') + '</small>') +
+      chk(sortedEq(c.b, [13, 9, 5]), 'Точки по способностям 13/9/5<small>факт ' + c.b.join('/') + '</small>') +
+      chk(c.maxAbil <= 3, 'Не больше 3 точек на способность' + (c.maxAbil > 3 ? '<small>максимум сейчас ' + c.maxAbil + '</small>' : '')) +
+      chk(c.disc === 3, '3 точки в дисциплинах<small>факт ' + c.disc + '</small>') +
+      chk(c.bg === 5, '5 точек в фактах биографии<small>факт ' + c.bg + '</small>') +
+      chk(c.vir === 7, '7 точек в добродетелях<small>факт ' + c.vir + '</small>') +
+      chk(ch.path === c.humanity, 'Человечность = Совесть + Самоконтроль<small>факт ' + ch.path + ' = ' + c.humanity + '</small>', ch.path === c.humanity ? '' : fixBtn('path')) +
+      chk(ch.willpower === c.courage, 'Сила воли = Смелость<small>факт ' + ch.willpower + ' = ' + c.courage + '</small>', ch.willpower === c.courage ? '' : fixBtn('will')) +
+      chk(ch.bloodMax >= 1 && ch.bloodMax <= 10, 'Запас крови = бросок d10<small>факт ' + ch.bloodMax + '</small>', fixBtn('blood', '🎲 d10')) +
+      '</section>';
+
+    var f = ch.freebies;
+    h += '<section class="card"><h2>Свободные очки</h2>';
+    var info = freebieInfo();
+    if (!info) {
+      h += '<div class="legend" style="margin:0 0 8px">Нажми «Начать» после распределения основных точек — дальше приложение посчитает, сколько свободных очков потрачено.</div>' +
+        textField('Всего свободных очков', 'freebies.total', { num: 1, ph: '15' }) +
+        '<button type="button" class="btn primary" data-act="freebie-start">Начать распределение свободных очков</button>';
+    } else {
+      var left = num(f.total, 15) - info.spent;
+      h += '<table class="tbl">';
+      info.rows.forEach(function (r) {
+        if (r[1] > 0) h += '<tr><td>' + esc(r[0]) + ' <span style="color:var(--mut)">+' + r[1] + ' × ' + r[2] + '</span></td><td>' + (r[1] * r[2]) + '</td></tr>';
+      });
+      if (info.merits > 0) h += '<tr><td>Достоинства</td><td>' + info.merits + '</td></tr>';
+      if (info.flaws > 0) h += '<tr><td>Недостатки (макс. 7)</td><td class="pos">−' + info.flaws + '</td></tr>';
+      h += '<tr class="total"><td>Потрачено</td><td>' + info.spent + ' / ' + num(f.total, 15) + '</td></tr>' +
+        '<tr class="total"><td>Осталось</td><td class="' + (left < 0 ? 'neg' : 'pos') + '">' + left + '</td></tr></table>' +
+        '<button type="button" class="btn" data-act="freebie-stop">Завершить распределение</button>';
+    }
+    return h + '</section>';
+  }
+
+  var TABS = [
+    ['profile', '👤', 'Профиль', tabProfile],
+    ['traits', '💪', 'Свойства', tabTraits],
+    ['adv', '⭐', 'Преимущ.', tabAdv],
+    ['status', '🩸', 'Статус', tabStatus],
+    ['notes', '📝', 'Записи', tabNotes],
+    ['create', '✅', 'Создание', tabCreate]
+  ];
+
+  /* ---------------------------------------------------------------
+   * Отрисовка
+   * ------------------------------------------------------------- */
+  function updateHeader() {
+    var p = ch.profile, ed = edition(), bits = [];
+    $('#hName').textContent = p.name || 'Без имени';
+    if (p.clan) bits.push(p.clan);
+    if (ed.vamp && p.generation) bits.push(p.generation + ' поколение');
+    if (!bits.length) bits.push(ed.name);
+    $('#hSub').textContent = bits.join(' · ');
+  }
+  function buildTabbar() {
+    $('#tabbar').innerHTML = TABS.map(function (t) {
+      return '<button type="button" data-tab="' + t[0] + '"><span class="ic">' + t[1] + '</span><span>' + t[2] + '</span></button>';
+    }).join('');
+  }
+  function updateTabbar() {
+    var btns = document.querySelectorAll('#tabbar button');
+    for (var i = 0; i < btns.length; i++) {
+      btns[i].classList.toggle('act', btns[i].getAttribute('data-tab') === tab);
+    }
+  }
+  function render(keepScroll) {
+    var y = window.pageYOffset;
+    var fn = TABS.filter(function (t) { return t[0] === tab; })[0][3];
+    $('#view').innerHTML = fn();
+    updateHeader();
+    updateTabbar();
+    window.scrollTo(0, keepScroll === false ? 0 : y);
+  }
+  function setTab(t) {
+    tab = t;
+    render(false);
+  }
+
+  /* ---------------------------------------------------------------
+   * Меню
+   * ------------------------------------------------------------- */
+  function menuOpen() { return !$('#drawer').classList.contains('hidden'); }
+  function openMenu() {
+    persist();
+    renderDrawer();
+    $('#overlay').classList.remove('hidden');
+    $('#drawer').classList.remove('hidden');
+    $('#drawer').setAttribute('aria-hidden', 'false');
+  }
+  function closeMenu() {
+    $('#overlay').classList.add('hidden');
+    $('#drawer').classList.add('hidden');
+    $('#drawer').setAttribute('aria-hidden', 'true');
+  }
+  function renderDrawer() {
+    var ids = LS.get('vtm.ids', []);
+    var h = '<h2>Персонажи</h2>';
+    ids.forEach(function (id) {
+      var c = id === ch.id ? ch : LS.get('vtm.c.' + id, null);
+      if (!c) return;
+      var p = c.profile || {};
+      var ed = D.EDITIONS[c.edition] || D.EDITIONS.vtm;
+      h += '<div class="crow"><button type="button" class="cbtn' + (id === ch.id ? ' cur' : '') + '" data-act="open-char" data-id="' + esc(id) + '">' +
+        '<b>' + esc(p.name || 'Без имени') + '</b><small>' + esc([p.clan, ed.name].filter(Boolean).join(' · ')) + '</small></button>' +
+        '<button type="button" class="del" data-act="ask-del-char" data-id="' + esc(id) + '" aria-label="Удалить персонажа">🗑</button></div>';
+    });
+    h += '<button type="button" class="btn primary" data-act="new">＋ Новый персонаж</button>' +
+      '<button type="button" class="btn" data-act="dup">Дублировать текущего</button>' +
+      '<h2>Файл</h2>' +
+      '<button type="button" class="btn" data-act="save">Сохранить в файл (.json)</button>' +
+      '<button type="button" class="btn" data-act="load">Загрузить из файла</button>' +
+      '<h2>Внешний вид</h2>' +
+      '<label class="fld"><span>Цвет фона</span><input type="color" id="bgColor" value="' + esc(settings.bgColor || '#0b0b0d') + '"></label>' +
+      '<button type="button" class="btn" data-act="pick-bg">Изображение фона</button>' +
+      '<button type="button" class="btn" data-act="reset-bg">Сбросить фон</button>' +
+      '<h2>Экран</h2>' +
+      '<button type="button" class="btn" data-act="fullscreen">Полноэкранный режим</button>' +
+      '<p class="legend" style="margin-top:18px">Данные хранятся в памяти приложения на этом устройстве. Чтобы не потерять лист — сохраняй его в файл.<br>Идея основана на онлайн-листе персонажа VtM V20 (trechkalov.com/vtm).</p>';
+    $('#drawer').innerHTML = h;
+  }
+
+  function openChar(id) {
+    persist();
+    var c = LS.get('vtm.c.' + id, null);
+    if (!c) { toast('Персонаж не найден'); return; }
+    ch = normalize(c);
+    LS.set('vtm.cur', ch.id);
+    tab = 'profile';
+    closeMenu();
+    render(false);
+  }
+  function deleteChar(id) {
+    var ids = LS.get('vtm.ids', []).filter(function (x) { return x !== id; });
+    LS.set('vtm.ids', ids);
+    LS.del('vtm.c.' + id);
+    if (ch.id === id) {
+      if (ids.length) {
+        ch = normalize(LS.get('vtm.c.' + ids[0], null));
+      } else {
+        ch = newChar();
+      }
+      persist();
+      tab = 'profile';
+      render(false);
+    }
+    renderDrawer();
+  }
+
+  /* ---------------------------------------------------------------
+   * Файлы
+   * ------------------------------------------------------------- */
+  function fileSafe(s) { return String(s || 'character').replace(/[\\/:*?"<>|]+/g, '_').trim() || 'character'; }
+
+  function exportChar() {
+    persist();
+    var data = JSON.stringify({ app: 'vtm-sheet', version: 1, character: ch }, null, 2);
+    var name = fileSafe(ch.profile.name) + '.json';
+    if (window.Android && window.Android.saveFile) {
+      window.Android.saveFile(name, data);
+      return;
+    }
+    var blob = new Blob([data], { type: 'application/json' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  }
+
+  function readImage(file, maxSide, cb) {
+    var fr = new FileReader();
+    fr.onload = function () {
+      var img = new Image();
+      img.onload = function () {
+        var s = Math.min(1, maxSide / Math.max(img.width, img.height));
+        var w = Math.max(1, Math.round(img.width * s)), h = Math.max(1, Math.round(img.height * s));
+        var cv = document.createElement('canvas');
+        cv.width = w; cv.height = h;
+        cv.getContext('2d').drawImage(img, 0, 0, w, h);
+        cb(cv.toDataURL('image/jpeg', 0.82));
+      };
+      img.onerror = function () { toast('Не удалось открыть изображение'); };
+      img.src = fr.result;
+    };
+    fr.readAsDataURL(file);
+  }
+
+  function applyBg() {
+    var bg = $('#bg');
+    bg.style.backgroundColor = settings.bgColor || '#0b0b0d';
+    bg.style.backgroundImage = settings.bgImage ? 'url("' + settings.bgImage + '")' : 'none';
+  }
+
+  function fullscreen() {
+    if (window.Android && window.Android.toggleFullscreen) { window.Android.toggleFullscreen(); return; }
+    var el = document.documentElement;
+    if (document.fullscreenElement) { document.exitFullscreen(); }
+    else if (el.requestFullscreen) { el.requestFullscreen(); }
+  }
+
+  /* ---------------------------------------------------------------
+   * События
+   * ------------------------------------------------------------- */
+  function onPip(pip) {
+    var box = pip.parentNode;
+    var path = box.getAttribute('data-path');
+    var min = num(box.getAttribute('data-min'), 0);
+    var v = num(pip.getAttribute('data-v'), 0);
+    var cur = num(getp(ch, path), 0);
+    var nv = Math.max(min, v === cur ? v - 1 : v);
+    if (path === 'willpower') {
+      var full = ch.willpowerTemp >= cur;
+      ch.willpower = nv;
+      ch.willpowerTemp = full ? nv : Math.min(ch.willpowerTemp, nv);
+    } else {
+      setp(ch, path, nv);
+    }
+    saveSoon();
+    render();
+  }
+
+  function onAct(el) {
+    var act = el.getAttribute('data-act');
+    var key = el.getAttribute('data-key');
+    var i = num(el.getAttribute('data-i'), 0);
+    switch (act) {
+      case 'add':
+        ch[key].push({ id: uid(), name: '', value: 1 });
+        saveSoon(); render();
+        setTimeout(function () {
+          var els = document.querySelectorAll('[data-bind^="' + key + '."][data-bind$=".name"]');
+          if (els.length) els[els.length - 1].focus();
+        }, 30);
+        break;
+      case 'del':
+        ch[key].splice(i, 1);
+        saveSoon(); render();
+        break;
+      case 'step':
+        var path = el.getAttribute('data-path');
+        var nv = clamp(num(getp(ch, path), 0) + num(el.getAttribute('data-d'), 0), num(el.getAttribute('data-min'), 0), num(el.getAttribute('data-max'), 99));
+        setp(ch, path, nv);
+        if (path === 'bloodMax') ch.blood = Math.min(ch.blood, nv);
+        saveSoon(); render();
+        break;
+      case 'health':
+        ch.health[i] = ((ch.health[i] || 0) + 1) % 4;
+        saveSoon(); render();
+        break;
+      case 'fix':
+        var what = el.getAttribute('data-what');
+        if (what === 'path') ch.path = ch.virtues.conscience + ch.virtues.selfControl;
+        if (what === 'will') { ch.willpower = ch.virtues.courage; ch.willpowerTemp = ch.willpower; }
+        if (what === 'blood') rollBlood();
+        saveSoon(); render();
+        break;
+      case 'roll-blood':
+        rollBlood(); saveSoon(); render();
+        break;
+      case 'freebie-start':
+        ch.freebies.active = true;
+        if (!num(ch.freebies.total, 0)) ch.freebies.total = 15;
+        ch.freebies.snap = takeSnap();
+        saveSoon(); render();
+        break;
+      case 'freebie-stop':
+        ch.freebies.active = false;
+        ch.freebies.snap = null;
+        saveSoon(); render();
+        break;
+      case 'pick-img': $('#fileImg').click(); break;
+      case 'del-img': ch.image = null; saveSoon(); render(); break;
+
+      /* меню */
+      case 'open-char': openChar(el.getAttribute('data-id')); break;
+      case 'ask-del-char':
+        var id = el.getAttribute('data-id');
+        askConfirm('Удалить этого персонажа? Это действие нельзя отменить.', 'Удалить', function () { deleteChar(id); });
+        break;
+      case 'new':
+        persist();
+        ch = newChar(); persist(); tab = 'profile';
+        closeMenu(); render(false);
+        break;
+      case 'dup':
+        persist();
+        var copy = JSON.parse(JSON.stringify(ch));
+        copy.id = uid();
+        copy.profile.name = (copy.profile.name || 'Персонаж') + ' (копия)';
+        ch = normalize(copy); persist(); tab = 'profile';
+        closeMenu(); render(false);
+        toast('Копия создана');
+        break;
+      case 'save': exportChar(); break;
+      case 'load': $('#fileJson').click(); break;
+      case 'pick-bg': $('#fileBg').click(); break;
+      case 'reset-bg':
+        settings.bgColor = '#0b0b0d'; settings.bgImage = null;
+        saveSettings(); applyBg(); renderDrawer();
+        break;
+      case 'fullscreen': closeMenu(); fullscreen(); break;
+
+      /* модальное окно */
+      case 'modal-ok':
+        var cb = pendingOk; closeModal();
+        if (cb) cb();
+        break;
+      case 'modal-cancel': closeModal(); break;
+    }
+  }
+
+  function rollBlood() {
+    var v = 1 + Math.floor(Math.random() * 10);
+    ch.bloodMax = v;
+    ch.blood = v;
+    toast('Бросок d10: ' + v);
+  }
+
+  function afterBind(path) {
+    if (path === 'profile.name' || path === 'profile.clan' || path === 'profile.generation' || path === 'edition') updateHeader();
+    if (path === 'xpTotal' || path === 'xpSpent') {
+      var el = $('#xpLeft');
+      if (el) el.textContent = String(ch.xpTotal - ch.xpSpent);
+    }
+  }
+
+  function onBind(e) {
+    var el = e.target;
+    if (!el || !el.getAttribute) return;
+    var path = el.getAttribute('data-bind');
+    if (!path) return;
+    var v = el.value;
+    if (el.getAttribute('data-num')) {
+      v = num(String(v).replace(',', '.'), 0);
+    }
+    setp(ch, path, v);
+    saveSoon();
+    afterBind(path);
+    if (el.getAttribute('data-rerender') && e.type === 'change') render();
+  }
+
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    if (!t || !t.closest) return;
+    var pip = t.closest('.pip');
+    if (pip) { onPip(pip); return; }
+    var tb = t.closest('[data-tab]');
+    if (tb) { setTab(tb.getAttribute('data-tab')); return; }
+    var a = t.closest('[data-act]');
+    if (a) { onAct(a); return; }
+    if (t.closest('#menuBtn')) { openMenu(); return; }
+    if (t.id === 'overlay') { closeMenu(); return; }
+    if (t.id === 'modal') { closeModal(); }
+  });
+  document.addEventListener('input', function (e) {
+    if (e.target && e.target.id === 'bgColor') {
+      settings.bgColor = e.target.value; saveSettings(); applyBg(); return;
+    }
+    onBind(e);
+  });
+  document.addEventListener('change', onBind);
+
+  // Прячем нижнюю панель, пока открыта экранная клавиатура
+  function isTextEl(el) { return el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && el.type === 'text')); }
+  document.addEventListener('focusin', function (e) { if (isTextEl(e.target)) document.body.classList.add('kb'); });
+  document.addEventListener('focusout', function () {
+    setTimeout(function () { if (!isTextEl(document.activeElement)) document.body.classList.remove('kb'); }, 60);
+  });
+
+  $('#fileJson').addEventListener('change', function () {
+    var f = this.files && this.files[0];
+    this.value = '';
+    if (!f) return;
+    var fr = new FileReader();
+    fr.onload = function () {
+      try {
+        var o = JSON.parse(fr.result);
+        var src = (o && o.character) ? o.character : o;
+        if (!src || typeof src !== 'object' || (!src.profile && !src.attrs)) throw new Error('bad');
+        persist();
+        var c = normalize(src);
+        c.id = uid();
+        ch = c; persist(); tab = 'profile';
+        closeMenu(); render(false);
+        toast('Загружено: ' + (c.profile.name || 'персонаж'));
+      } catch (err) {
+        toast('Не удалось прочитать файл');
+      }
+    };
+    fr.readAsText(f);
+  });
+  $('#fileImg').addEventListener('change', function () {
+    var f = this.files && this.files[0];
+    this.value = '';
+    if (!f) return;
+    readImage(f, 700, function (data) { ch.image = data; persist(); render(); });
+  });
+  $('#fileBg').addEventListener('change', function () {
+    var f = this.files && this.files[0];
+    this.value = '';
+    if (!f) return;
+    readImage(f, 1280, function (data) { settings.bgImage = data; saveSettings(); applyBg(); toast('Фон обновлён'); });
+  });
+
+  // Кнопка «Назад» в Android: true — событие обработано
+  window.__back = function () {
+    if (!$('#modal').classList.contains('hidden')) { closeModal(); return true; }
+    if (menuOpen()) { closeMenu(); return true; }
+    return false;
+  };
+  window.addEventListener('pagehide', persist);
+  document.addEventListener('visibilitychange', function () { if (document.hidden) persist(); });
+
+  /* ---------------------------------------------------------------
+   * Старт
+   * ------------------------------------------------------------- */
+  function init() {
+    var s = LS.get('vtm.settings', {});
+    settings = Object.assign({ bgColor: '#0b0b0d', bgImage: null }, s || {});
+    var ids = LS.get('vtm.ids', []);
+    var cur = LS.get('vtm.cur', null);
+    var c = null;
+    if (cur && ids.indexOf(cur) >= 0) c = LS.get('vtm.c.' + cur, null);
+    if (!c && ids.length) c = LS.get('vtm.c.' + ids[0], null);
+    ch = c ? normalize(c) : newChar();
+    if (!c) persist();
+
+    $('#dl-disc').innerHTML = D.SUGGEST.disciplines.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('');
+    $('#dl-bg').innerHTML = D.SUGGEST.backgrounds.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('');
+    buildTabbar();
+    applyBg();
+    render(false);
+  }
+
+  init();
+})();
