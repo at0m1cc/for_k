@@ -452,7 +452,8 @@
     ];
     var cost = rows.reduce(function (acc, r) { return acc + r[1] * r[2]; }, 0);
     var merits = deltaList('merits', s);
-    var flawsRaw = deltaList('flaws', s);\n    var flaws = Math.min(7, flawsRaw);
+    var flawsRaw = deltaList('flaws', s);
+    var flaws = Math.min(7, flawsRaw);
     return { rows: rows, merits: merits, flaws: flaws, flawsRaw: flawsRaw, spent: cost + merits - flaws };
   }
 
