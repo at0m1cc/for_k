@@ -749,7 +749,7 @@ select { appearance: none; -webkit-appearance: none;
 
 /* Wiki uses a full-height reading layout without the bottom navigation. */
 .tabbar.wiki-hidden { display:none !important; }
-body:has(.tabbar.wiki-hidden) main { padding-bottom:24px; }
+body.wiki-reading main { padding-bottom:24px; }
 
 /* Sharper, larger pentagonal-trapezohedron-inspired d10 silhouette. */
 .die {
