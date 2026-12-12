@@ -351,6 +351,15 @@
 
     h += listBlock('Достоинства', 'merits', { ph: 'Выбери или введи своё достоинство', freeText: true, list: 'dl-merit', cost: true }) +
       listBlock('Недостатки', 'flaws', { ph: 'Выбери или введи свой недостаток', freeText: true, list: 'dl-flaw', cost: true });
+    var freeInfo = freebieInfo();
+    if (freeInfo) {
+      var freeLeft = num(ch.freebies.total, 15) - freeInfo.spent;
+      h += '<section class="card"><h2>Баланс свободных очков</h2><div class="trow"><span class="tl">Остаток</span><b class="' + (freeLeft < 0 ? 'neg' : 'pos') + '">' + freeLeft + '</b></div>' +
+        '<div class="trow"><span class="tl">Достоинства · расход</span><b>−' + freeInfo.merits + '</b></div>' +
+        '<div class="trow"><span class="tl">Недостатки · начисление</span><b>+' + freeInfo.flaws + '</b></div>' +
+        (freeInfo.flawsRaw > 7 ? '<p class="neg">Недостатки дают максимум 7 свободных очков. Лишние ' + (freeInfo.flawsRaw - 7) + ' не учитываются.</p>' : '') +
+        '<p class="legend">Стоимость задаётся вручную у каждой записи. Изменение стоимости сразу меняет остаток свободных очков.</p></section>';
+    }
 
     h += '<section class="card"><h2>Изъян</h2>' + areaField('', 'flaw', 3) + '</section>';
 
