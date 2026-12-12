@@ -579,11 +579,11 @@
       if (item) {
         if (category === 'clans') {
           var profile = D.CLAN_PROFILE[item[0]] || {};
-          h += '<h2>' + esc(item[0]) + '</h2><p class="wiki-lead">' + esc(item[2]) + '</p>' +
-            '<h3>Прозвище и фракция</h3><p>' + esc(profile.nickname || '—') + ' · ' + esc(profile.faction || '—') + '</p>' +
-            '<h3>Клановые дисциплины</h3>' + item[1].split(',').map(function (d) { return wikiButton('disciplines', d.trim(), 'Клановая Дисциплина'); }).join('') +
-            '<h3>Клановый изъян</h3><p>' + esc(profile.flaw || 'Сведения об изъяне требуют переноса из книги.') + '</p>' +
-            '<h3>Создание персонажа</h3><p>' + esc(profile.creation || 'Особенности создания персонажа уточняются по тексту клана.') + '</p>' +
+          h += '<div class="wiki-clan-hero"><span>Клан · V20</span><h2>' + esc(item[0]) + '</h2><p>' + esc(item[2]) + '</p></div>' +
+            '<div class="wiki-clan-meta"><div><small>Прозвище</small><b>' + esc(profile.nickname || '—') + '</b></div><div><small>Фракция</small><b>' + esc(profile.faction || '—') + '</b></div></div>' +
+            '<section class="wiki-clan-section"><h3>Клановые Дисциплины</h3><div class="wiki-clan-disciplines">' + item[1].split(',').map(function (d) { return wikiButton('disciplines', d.trim(), 'Клановая Дисциплина'); }).join('') + '</div></section>' +
+            '<section class="wiki-clan-section"><h3>Клановый изъян</h3><p>' + esc(profile.flaw || 'Сведения об изъяне требуют переноса из книги.') + '</p></section>' +
+            '<section class="wiki-clan-section"><h3>Создание персонажа</h3><p>' + esc(profile.creation || 'Особенности создания персонажа уточняются по тексту клана.') + '</p></section>' +
             '<p class="legend">Профиль основан на описании клана в основном руководстве V20. Для линий крови и антитрибу смотри отдельный раздел.</p>';
         } else {
           h += '<h2>' + esc(item[0]) + '</h2><p class="wiki-lead">' + esc(item[1]) + '</p>' +
