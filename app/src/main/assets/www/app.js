@@ -674,10 +674,13 @@
         '<p>Это краткое изложение назначения силы. Для точной сложности, пула проверки, затрат крови/Воли, длительности и сопротивления жертвы используй полный текст соответствующей статьи книги.</p>';
     } else if (category === 'backgrounds') {
       item = D.WIKI.backgrounds.filter(function (x) { return x[0] === name; })[0];
-      h += '<h2>' + esc(name) + '</h2><p class="wiki-lead">' + esc(item ? item[1] : '') + '</p><h3>Что даёт каждая точка</h3>';
       var dots = D.BACKGROUND_DOTS[name] || [];
-      dots.forEach(function (v, i) { h += wikiButton('background-dot', name + '|' + (i + 1), 'Уровень ' + (i + 1) + ' · ' + v); });
-      h += '<p class="legend">Факты биографии должны быть объяснены в истории персонажа. Некоторые из них доступны только определённым фракциям или типам персонажей.</p>';
+      h += '<div class="wiki-discipline-hero"><span>Факт биографии · V20</span><h2>' + esc(name) + '</h2><p>' + esc(item ? item[1] : '') + '</p></div>';
+      h += '<h3>Уровни факта биографии</h3><div class="wiki-power-list">';
+      dots.forEach(function (v, i) {
+        h += '<article class="wiki-power-card"><div class="wiki-power-head"><span class="wiki-dot">' + (i + 1) + '</span><div><b>' + (i + 1) + ' точка</b><small>Уровень ' + (i + 1) + '</small></div></div><p>' + esc(v) + '</p></article>';
+      });
+      h += '</div><p class="legend">Факты биографии должны быть объяснены в истории персонажа. Некоторые из них доступны только определённым фракциям или типам персонажей.</p>';
     } else if (category === 'background-dot') {
       var bd = name.split('|'), bgName = bd[0], bgDot = Number(bd[1]);
       var bgLevels = D.BACKGROUND_DOTS[bgName] || [];
