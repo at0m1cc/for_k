@@ -43,6 +43,7 @@
   var settings = { bgColor: '#0b0b0d', bgImage: null };
   var saveTimer = null;
   var pendingOk = null;
+  var wikiPage = null;
 
   var LIST_KEYS = ['disciplines', 'backgrounds', 'merits', 'flaws', 'others', 'rituals', 'discPaths'];
 
@@ -217,7 +218,9 @@
     var h = '<section class="card"><h2>' + esc(title) + '</h2>';
     ch[key].forEach(function (it, i) {
       var nameControl;
-      if (o.options) {
+      if (o.freeText) {
+        nameControl = '<input type="text" class="list-select" data-bind="' + key + '.' + i + '.name" list="' + esc(o.list || '') + '" placeholder="' + esc(o.ph || 'Своё название') + '" value="' + esc(it.name) + '" autocomplete="off">';
+      } else if (o.options) {
         var current = it.name, exists = o.options.indexOf(current) >= 0;
         nameControl = '<select class="list-select" data-bind="' + key + '.' + i + '.name"><option value="">— выбрать —</option>' +
           o.options.map(function (name) { return optionHtml(name, name, current); }).join('') +
@@ -477,29 +480,96 @@
     return h + '</section>';
   }
 
-  function wikiSection(title, items, isClan) {
+
+  function wikiButton(category, name, subtitle) {
+    return '<button type="button" class="wiki-link" data-wiki-open="' + esc(category) + '" data-wiki-name="' + esc(name) + '">' +
+      '<span><b>' + esc(name) + '</b>' + (subtitle ? '<small>' + esc(subtitle) + '</small>' : '') + '</span><span class="wiki-arrow">›</span></button>';
+  }
+  function wikiGroup(title, category, items, subtitleFn) {
     var h = '<section class="card wiki-section"><h2>' + esc(title) + '</h2>';
-    items.forEach(function (item) {
-      h += '<details class="wiki-entry"><summary>' + esc(item[0]) +
-        (isClan ? '<small>' + esc(item[1]) + '</small>' : '') + '</summary><p>' +
-        esc(isClan ? item[2] : item[1]) + '</p></details>';
-    });
+    items.forEach(function (item) { h += wikiButton(category, item[0], subtitleFn ? subtitleFn(item) : item[1]); });
+    return h + '</section>';
+  }
+  function wikiDetailPage(category, name) {
+    var h = '<section class="card wiki-detail"><button type="button" class="wiki-back" data-wiki-back>← К разделам Вики</button>';
+    var item, title = name, body = '';
+    if (category === 'clans' || category === 'bloodlines') {
+      var rows = category === 'clans' ? D.WIKI.clans : D.WIKI.bloodlines;
+      item = rows.filter(function (x) { return x[0] === name; })[0];
+      if (item) {
+        if (category === 'clans') {
+          h += '<h2>' + esc(item[0]) + '</h2><p class="wiki-lead">' + esc(item[2]) + '</p>' +
+            '<h3>Клановые дисциплины</h3><p>' + esc(item[1]) + '</p>' +
+            '<h3>К игровому образу</h3><p>При создании персонажа учитывай фракцию, историю, особенности Становления и клановый изъян. Клановые Дисциплины указаны по основному руководству V20.</p>';
+        } else {
+          h += '<h2>' + esc(item[0]) + '</h2><p class="wiki-lead">' + esc(item[1]) + '</p>' +
+            '<p>Это отдельная линия крови или вариант клана, описанный в главе «Линии крови». Её применимость в хронике и доступность персонажу согласуются с Рассказчиком.</p>';
+        }
+      }
+    } else if (category === 'disciplines') {
+      item = D.WIKI.disciplines.filter(function (x) { return x[0] === name; })[0];
+      h += '<h2>' + esc(name) + '</h2><p class="wiki-lead">' + esc(item ? item[1] : 'Дисциплина из списка V20.') + '</p>';
+      if (name === 'Тауматургия' || name === 'Некромантия') {
+        var paths = name === 'Тауматургия' ? D.THAUMATURGY_PATHS : D.NECROMANCY_PATHS;
+        h += '<h3>Пути ' + esc(name) + '</h3><p class="legend">' +
+          (name === 'Тауматургия'
+            ? 'Тауматург выбирает основной путь; его развитие связано с уровнем Дисциплины. Дополнительные пути приобретаются отдельно по правилам вторичных путей. Ритуалы вынесены в отдельный подраздел.'
+            : 'Путь Склепа обычно изучается первым. Для второго пути требуется 3-й уровень основного пути, для третьего — 5-й. Вторичные пути приобретаются отдельно за опыт.') +
+          '</p>';
+        paths.forEach(function (p) { h += wikiButton('path', name + '|' + p.name, p.name + ' · стр. ' + p.page); });
+        if (name === 'Тауматургия') h += wikiButton('rituals', 'Тауматургические ритуалы', 'Уровни ритуалов 1–5 · стр. 228–240');
+        else h += wikiButton('rituals', 'Некромантические ритуалы', 'Ритуалы · стр. 184–192');
+      } else {
+        h += '<h3>Уровни развития</h3><p>Каждая точка Дисциплины открывает соответствующую силу. Полный текст сил и точные проверки для этой Дисциплины ещё переносятся из книги; здесь не подменяю их универсальными правилами.</p>';
+        h += '<p class="legend">Печатный раздел о Дисциплинах: глава 4, начиная со стр. 135. Клановые и линейные варианты могут иметь особые ограничения.</p>';
+      }
+    } else if (category === 'path') {
+      var parts = name.split('|'), disc = parts[0], pathName = parts[1];
+      var catalog = disc === 'Тауматургия' ? D.THAUMATURGY_PATHS : D.NECROMANCY_PATHS;
+      item = catalog.filter(function (x) { return x.name === pathName; })[0];
+      if (item) {
+        h += '<h2>' + esc(pathName) + '</h2><p class="wiki-lead">' + esc(item.summary) + '</p><p class="legend">' + esc(disc) + ' · стр. ' + esc(item.page) + '</p><h3>Силы по точкам</h3>';
+        item.levels.forEach(function (level, i) {
+          h += wikiButton('power', name + '|' + (i + 1), 'Уровень ' + (i + 1) + ' · ' + level[0]);
+        });
+      }
+    } else if (category === 'power') {
+      var pp = name.split('|'), dname = pp[0], pname = pp[1], levelNo = Number(pp[2]);
+      var pcatalog = dname === 'Тауматургия' ? D.THAUMATURGY_PATHS : D.NECROMANCY_PATHS;
+      var pathObj = pcatalog.filter(function (x) { return x.name === pname; })[0];
+      var power = pathObj && pathObj.levels[levelNo - 1];
+      h += '<h2>' + esc(power ? power[0] : 'Сила') + '</h2><p class="wiki-lead">' + esc(power ? power[1] : '') + '</p>' +
+        '<p class="legend">' + esc(dname) + ' · ' + esc(pname) + ' · уровень ' + levelNo + ' · книга, стр. ' + esc(pathObj ? pathObj.page : '') + '</p>' +
+        '<p>Это краткое изложение назначения силы. Для точной сложности, пула проверки, затрат крови/Воли, длительности и сопротивления жертвы используй полный текст соответствующей статьи книги.</p>';
+    } else if (category === 'backgrounds') {
+      item = D.WIKI.backgrounds.filter(function (x) { return x[0] === name; })[0];
+      h += '<h2>' + esc(name) + '</h2><p class="wiki-lead">' + esc(item ? item[1] : '') + '</p><h3>Что даёт каждая точка</h3>';
+      var dots = D.BACKGROUND_DOTS[name] || [];
+      dots.forEach(function (v, i) { h += '<div class="wiki-level"><b>' + '•'.repeat(i + 1) + ' · ' + (i + 1) + ' точ.' + '</b><p>' + esc(v) + '</p></div>'; });
+      h += '<p class="legend">Факты биографии должны быть объяснены в истории персонажа. Некоторые из них доступны только определённым фракциям или типам персонажей.</p>';
+    } else if (category === 'merits' || category === 'flaws') {
+      var details = category === 'merits' ? D.MERIT_DETAILS : D.FLAW_DETAILS;
+      var costs = category === 'merits' ? D.MERIT_COSTS : D.FLAW_COSTS;
+      var groups = category === 'merits' ? D.MERIT_GROUPS : D.FLAW_GROUPS;
+      var group = groups.filter(function (g) { return g.items.indexOf(name) >= 0; })[0];
+      h += '<h2>' + esc(name) + '</h2><p class="legend">' + (group ? esc(group.title) : 'Дополнительная особенность персонажа') + '</p>' +
+        '<p class="wiki-lead">' + esc(details[name] || 'Описание этого элемента ещё не перенесено из книги. Запись сохранена как самостоятельная пользовательская опция.') + '</p>';
+      if (costs[name]) h += '<p>Стоимость по каталогу: ' + costs[name] + ' свободн. пункт(а). Стоимость не подставляется в лист автоматически — игрок вводит её вручную.</p>';
+      else h += '<p>Стоимость требует проверки по конкретному варианту или условию правила; автоматическое значение не назначается.</p>';
+    } else if (category === 'rituals') {
+      h += '<h2>' + esc(name) + '</h2><p class="wiki-lead">Ритуалы кровавого чародейства — отдельные формулы с собственным уровнем, временем проведения, компонентами и проверкой. Они не являются путями и не открываются автоматически только за счёт точек пути.</p><p>Каталог ритуалов будет добавляться по уровням с условиями, компонентами и эффектами из соответствующих страниц книги.</p>';
+    }
     return h + '</section>';
   }
   function tabWiki() {
-    var h = '<section class="card"><h2>Справочник V20</h2><p class="legend">Краткие справки по русскому основному руководству V20. Для спорных или нестандартных вариантов персонажа сверяйся с Рассказчиком.</p></section>';
-    h += wikiSection('Кланы', D.WIKI.clans, true);
-    h += wikiSection('Линии крови и антитрибу', D.WIKI.bloodlines, false);
-    h += wikiSection('Дисциплины', D.WIKI.disciplines, false);
-    h += wikiSection('Достоинства', D.MERITS.map(function (x) {
-      var cost = D.MERIT_COSTS[x], detail = D.MERIT_DETAILS[x] || 'Краткое описание правила ещё не перенесено в справочник; проверьте соответствующую статью приложения V20.';
-      return [x, (cost ? 'Стоимость: ' + cost + ' свободн. пункт(а). ' : 'Стоимость переменная или требует сверки. ') + detail];
-    }), false);
-    h += wikiSection('Недостатки', D.FLAWS.map(function (x) {
-      var cost = D.FLAW_COSTS[x], detail = D.FLAW_DETAILS[x] || 'Краткое описание правила ещё не перенесено в справочник; проверьте соответствующую статью приложения V20.';
-      return [x, (cost ? 'Даёт ' + cost + ' свободн. пункт(а). ' : 'Стоимость переменная или требует сверки. ') + detail];
-    }), false);
-    h += wikiSection('Факты биографии', D.WIKI.backgrounds, false);
+    if (wikiPage) return wikiDetailPage(wikiPage.category, wikiPage.name);
+    var h = '<section class="card"><h2>Справочник V20</h2><p class="legend">Нажми на элемент, чтобы открыть его отдельную страницу. Справочник разделён на категории и постепенно дополняется механикой из русского руководства V20.</p></section>';
+    h += wikiGroup('Основные кланы', 'clans', D.WIKI.clans);
+    h += wikiGroup('Линии крови и антитрибу', 'bloodlines', D.WIKI.bloodlines);
+    h += wikiGroup('Дисциплины', 'disciplines', D.WIKI.disciplines);
+    h += wikiGroup('Факты биографии', 'backgrounds', D.WIKI.backgrounds);
+    D.MERIT_GROUPS.forEach(function (g) { h += wikiGroup('Достоинства · ' + g.title, 'merits', g.items.map(function (x) { return [x, '']; })); });
+    D.FLAW_GROUPS.forEach(function (g) { h += wikiGroup('Недостатки · ' + g.title, 'flaws', g.items.map(function (x) { return [x, '']; })); });
     return h;
   }
 
@@ -810,12 +880,6 @@
       v = num(String(v).replace(',', '.'), 0);
     }
     setp(ch, path, v);
-    var match = path.match(/^(merits|flaws)\.(\d+)\.name$/);
-    if (match) {
-      var catalog = match[1] === 'merits' ? D.MERIT_COSTS : D.FLAW_COSTS;
-      var cost = catalog[ch[match[1]][Number(match[2])].name];
-      if (cost) ch[match[1]][Number(match[2])].value = cost;
-    }
     saveSoon();
     afterBind(path);
     if (el.getAttribute('data-rerender') && e.type === 'change') render();
@@ -824,6 +888,9 @@
   document.addEventListener('click', function (e) {
     var t = e.target;
     if (!t || !t.closest) return;
+    var wikiOpen = t.closest('[data-wiki-open]');
+    if (wikiOpen) { wikiPage = { category: wikiOpen.getAttribute('data-wiki-open'), name: wikiOpen.getAttribute('data-wiki-name') }; render(false); return; }
+    if (t.closest('[data-wiki-back]')) { wikiPage = null; render(false); return; }
     var pip = t.closest('.pip');
     if (pip) { onPip(pip); return; }
     var tb = t.closest('[data-tab]');
