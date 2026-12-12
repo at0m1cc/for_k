@@ -518,7 +518,7 @@
     if (!p) return h + '<h2>Путь не найден</h2></section>';
     h += '<div class="wiki-discipline-hero"><span>' + esc(disc) + '</span><h2>' + esc(p.name) + '</h2><p>' + esc(p.summary) + '</p><small>Основное руководство V20 · стр. ' + esc(p.page) + '</small></div>';
     h += '<h3>Силы по точкам</h3><div class="wiki-power-list">';
-    p.levels.forEach(function(level,i){ h += '<article class="wiki-power-card"><div class="wiki-power-head"><span class="wiki-dot">' + (i+1) + '</span><div><b>' + esc(level[0]) + '</b><small>' + (i+1) + ' точка</small></div></div><p>' + esc(level[1]) + '</p><div class="wiki-rule"><b>Правила применения</b><p>Используй параметры активации, проверку и последствия, указанные для этой конкретной силы в руководстве V20. Для путей Некромантии проверки различаются между силами; у Тауматургии проверка обычно задаётся соответствующей силой и уровнем пути. Не считай все силы пути одной и той же проверкой.</p></div></article>'; });
+    p.levels.forEach(function(level,i){ h += '<article class="wiki-power-card"><div class="wiki-power-head"><span class="wiki-dot">' + (i+1) + '</span><div><b>' + esc(level[0]) + '</b><small>' + (i+1) + ' точка</small></div></div><p>' + esc(level[1]) + '</p></article>'; });
     return h + '</div><p class="legend">Пути и их силы представлены кратким пересказом. Ритуалы изучаются отдельно и не входят в эти пять точек пути.</p></section>';
   }
 
@@ -584,7 +584,7 @@
         var levels = D.DISCIPLINE_LEVELS[name] || [];
         if (levels.length) {
           h += '<div class="wiki-power-list"><h3>Пять уровней Дисциплины</h3><p class="legend">Все силы собраны здесь: название, назначение и краткое практическое пояснение. Точные броски и исключения отмечены там, где они перенесены из руководства.</p>';
-          levels.forEach(function (level, i) { h += '<article class="wiki-power-card"><div class="wiki-power-head"><span class="wiki-dot">' + (i + 1) + '</span><div><b>' + esc(level[0]) + '</b><small>' + (i + 1) + ' точка</small></div></div><p>' + esc(level[1]) + '</p>' + (level[2] ? '<div class="wiki-rule"><b>Правила</b><p>' + esc(level[2]) + '</p></div>' : '<div class="wiki-rule"><b>Механика по книге</b><p>Описание эффекта перенесено в справочник; отдельные параметры проверки (пул, сложность, число успехов, длительность и сопротивление) нужно сверять с полным текстом этой силы. Не подставляю универсальный бросок: у разных Дисциплин он различается.</p></div>') + '</article>'; });
+          levels.forEach(function (level, i) { h += '<article class="wiki-power-card"><div class="wiki-power-head"><span class="wiki-dot">' + (i + 1) + '</span><div><b>' + esc(level[0]) + '</b><small>' + (i + 1) + ' точка</small></div></div><p>' + esc(level[1]) + '</p>' + (level[2] ? '<div class="wiki-rule"><b>Правила применения</b><p>' + esc(level[2]) + '</p></div>' : '') + '</article>'; });
           h += '</div>';
         } else {
           h += '<h3>Уровни развития</h3><p>Для этой особой Дисциплины отдельная таблица сил пока не перенесена. Не подменяю её механикой другой Дисциплины.</p>';
