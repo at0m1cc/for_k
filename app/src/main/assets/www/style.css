@@ -261,3 +261,16 @@ select { appearance: none; -webkit-appearance: none;
 .modal .row .btn { margin: 0; }
 
 .toast { position: fixed; left: 50%; bottom: calc(var(--tab-h) + 18px); transform: translateX(-50%); z-index: 50; background: #26262e; border: 1px solid var(--line); padding: 10px 16px; border-radius: 22px; max-width: 90vw; font-size: 14px; text-align: center; }
+
+
+/* ---------- Справочник V20 ---------- */
+.wiki-section h2 { margin-bottom: 10px; }
+.wiki-entry { border-top: 1px solid rgba(255,255,255,0.06); padding: 9px 0; }
+.wiki-entry:first-of-type { border-top: 0; }
+.wiki-entry summary { color: var(--txt); font-weight: 650; cursor: pointer; list-style: none; }
+.wiki-entry summary::-webkit-details-marker { display: none; }
+.wiki-entry summary::after { content: "+"; float: right; color: var(--acc2); }
+.wiki-entry[open] summary::after { content: "−"; }
+.wiki-entry summary small { display: block; color: var(--mut); font-size: 12px; font-weight: 400; margin-top: 3px; }
+.wiki-entry p { margin: 8px 0 2px; color: #c6c3c0; font-size: 14px; }
+.list-select { min-width: 0; width: 100%; padding: 10px 28px 10px 9px; background: var(--card2); color: var(--txt); border: 1px solid var(--line); border-radius: 10px; font: inherit; font-size: 14px; }
