@@ -349,8 +349,8 @@
     });
     h += '<div class="legend">Нажимай на ячейку: / ударный, ✕ летальный, ✱ аггравированный, пусто — нет урона.</div></section>';
 
-    h += listBlock('Достоинства', 'merits', { ph: 'Выбери достоинство', options: D.MERITS, cost: true }) +
-      listBlock('Недостатки', 'flaws', { ph: 'Выбери недостаток', options: D.FLAWS, cost: true });
+    h += listBlock('Достоинства', 'merits', { ph: 'Выбери или введи своё достоинство', freeText: true, list: 'dl-merit', cost: true }) +
+      listBlock('Недостатки', 'flaws', { ph: 'Выбери или введи свой недостаток', freeText: true, list: 'dl-flaw', cost: true });
 
     h += '<section class="card"><h2>Изъян</h2>' + areaField('', 'flaw', 3) + '</section>';
 
