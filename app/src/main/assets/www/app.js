@@ -583,8 +583,8 @@
       } else {
         var levels = D.DISCIPLINE_LEVELS[name] || [];
         if (levels.length) {
-          h += '<div class="wiki-power-list"><h3>Пять уровней Дисциплины</h3><p class="legend">Все силы собраны здесь: название, назначение и краткое практическое пояснение. Точные броски и исключения отмечены там, где они перенесены из руководства.</p>';
-          levels.forEach(function (level, i) { h += '<article class="wiki-power-card"><div class="wiki-power-head"><span class="wiki-dot">' + (i + 1) + '</span><div><b>' + esc(level[0]) + '</b><small>' + (i + 1) + ' точка</small></div></div><p>' + esc(level[1]) + '</p>' + (level[2] ? '<div class="wiki-rule"><b>Правила применения по V20</b><p>' + esc(level[2]) + '</p></div>' : '<div class="wiki-rule wiki-rule-pending"><b>Механика ещё не перенесена</b><p>Здесь пока нет подтверждённых данных о пуле проверки, сложности, стоимости, длительности и сопротивлении. Эти параметры не подставляются автоматически.</p></div>') + '</article>'; });
+          h += '<div class="wiki-power-list"><h3>Основные и старшие силы</h3><p class="legend">Все силы собраны здесь: название, назначение и краткое практическое пояснение. Точные броски и исключения отмечены там, где они перенесены из руководства.</p>';
+          levels.forEach(function (level, i) { h += '<article class="wiki-power-card"><div class="wiki-power-head"><span class="wiki-dot">' + (level[3] || (i + 1)) + '</span><div><b>' + esc(level[0]) + '</b><small>' + (level[3] || (i + 1)) + ' точка</small></div></div><p>' + esc(level[1]) + '</p>' + (level[2] ? '<div class="wiki-rule"><b>Правила применения по V20</b><p>' + esc(level[2]) + '</p></div>' : '<div class="wiki-rule wiki-rule-pending"><b>Механика ещё не перенесена</b><p>Здесь пока нет подтверждённых данных о пуле проверки, сложности, стоимости, длительности и сопротивлении. Эти параметры не подставляются автоматически.</p></div>') + '</article>'; });
           h += '</div>';
         } else {
           h += '<h3>Уровни развития</h3><p>Для этой особой Дисциплины отдельная таблица сил пока не перенесена. Не подменяю её механикой другой Дисциплины.</p>';
