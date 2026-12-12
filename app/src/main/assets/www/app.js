@@ -68,8 +68,8 @@
       pillar: '',
       willpower: 0,
       willpowerTemp: 0,
-      bloodMax: 0,
-      blood: 0,
+      bloodMax: 10,
+      blood: 10,
       perTurn: 1,
       health: [0, 0, 0, 0, 0, 0, 0],
       flaw: '',
@@ -232,7 +232,22 @@
     return g.items.reduce(function (s, it) { return s + (num(obj[it[0]], base) - base); }, 0);
   }
   function sumList(list) { return list.reduce(function (s, it) { return s + num(it.value, 0); }, 0); }
+  
   function edition() { return D.EDITIONS[ch.edition] || D.EDITIONS.vtm; }
+
+  // V20, таблица поколения: запас крови / предел траты за ход.
+  function generationBlood(generation) {
+    var n = parseInt(String(generation || '13').replace(/[^0-9]/g, ''), 10) || 13;
+    var table = {4:[50,10],5:[40,8],6:[30,6],7:[20,4],8:[15,3],9:[14,2],10:[13,1],11:[12,1],12:[11,1],13:[10,1],14:[10,1],15:[10,1]};
+    return table[n] || [10,1];
+  }
+  function syncGenerationBlood() {
+    if (!edition().vamp) return;
+    var stats = generationBlood(ch.profile.generation);
+    ch.bloodMax = stats[0];
+    ch.perTurn = stats[1];
+    ch.blood = clamp(num(ch.blood, 0), 0, ch.bloodMax);
+  }
 
   /* ---------------------------------------------------------------
    * Вкладки
@@ -277,7 +292,7 @@
 
   function tabAdv() {
     var ed = edition(), M = ch.maxDots;
-    var h = listBlock(ed.powerLabel || 'Дисциплины', 'disciplines', { ph: 'Название', dl: 'dl-disc', max: M }) +
+    var h = listBlock(ed.powerLabel || 'Дисциплины', 'disciplines', { ph: 'Выбери или введи дисциплину', dl: 'dl-disc', max: M }) +
       listBlock('Факты биографии', 'backgrounds', { ph: 'Название', dl: 'dl-bg', max: M });
     h += '<section class="card"><h2>Добродетели</h2>';
     D.VIRTUES.forEach(function (v) { h += traitRow(v[1], 'virtues.' + v[0], ch.virtues[v[0]], M, 1); });
@@ -302,10 +317,13 @@
         : '<div class="legend">Сначала задай постоянную силу воли.</div>') +
       '</section>';
 
+    if (ed.vamp) syncGenerationBlood();
     h += '<section class="card"><h2>' + esc(ed.poolLabel || 'Запас крови') + '</h2>' +
-      '<div class="trow"><span class="tl">Максимум</span>' + stepper('bloodMax', ch.bloodMax, 0, 50) +
-      '<button type="button" class="fix" data-act="roll-blood" style="padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card2);color:var(--txt);font:inherit">🎲 d10</button></div>' +
-      '<div class="trow"><span class="tl">Предел траты в ход</span>' + stepper('perTurn', ch.perTurn, 0, 50) + '</div>' +
+      (ed.vamp
+        ? '<div class="trow"><span class="tl">Максимум по поколению</span><b>' + ch.bloodMax + '</b></div><div class="trow"><span class="tl">Трата за ход</span><b>' + ch.perTurn + '</b></div><div class="legend">Значения рассчитываются автоматически по поколению персонажа.</div>'
+        : '<div class="trow"><span class="tl">Максимум</span>' + stepper('bloodMax', ch.bloodMax, 0, 50) +
+          '<button type="button" class="fix" data-act="roll-blood" style="padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--card2);color:var(--txt);font:inherit">🎲 d10</button></div>' +
+          '<div class="trow"><span class="tl">Предел траты в ход</span>' + stepper('perTurn', ch.perTurn, 0, 50) + '</div>') +
       (ch.bloodMax > 0
         ? '<h3><span>Текущий запас</span><span class="sum">' + ch.blood + '/' + ch.bloodMax + '</span></h3>' + track('blood', ch.blood, ch.bloodMax, 0, 'sq blood')
         : '<div class="legend">Задай максимум или брось d10.</div>') +
@@ -320,8 +338,8 @@
     });
     h += '<div class="legend">Нажимай на ячейку: / ударный, ✕ летальный, ✱ аггравированный, пусто — нет урона.</div></section>';
 
-    h += listBlock('Достоинства', 'merits', { ph: 'Достоинство', cost: true }) +
-      listBlock('Недостатки', 'flaws', { ph: 'Недостаток', cost: true });
+    h += listBlock('Достоинства', 'merits', { ph: 'Выбери или введи достоинство', dl: 'dl-merit', cost: true }) +
+      listBlock('Недостатки', 'flaws', { ph: 'Выбери или введи недостаток', dl: 'dl-flaw', cost: true });
 
     h += '<section class="card"><h2>Изъян</h2>' + areaField('', 'flaw', 3) + '</section>';
 
@@ -738,6 +756,7 @@
 
   function afterBind(path) {
     if (path === 'profile.name' || path === 'profile.clan' || path === 'profile.generation' || path === 'edition') updateHeader();
+    if (path === 'profile.generation' || path === 'edition') { syncGenerationBlood(); saveSoon(); render(); }
     if (path === 'xpTotal' || path === 'xpSpent') {
       var el = $('#xpLeft');
       if (el) el.textContent = String(ch.xpTotal - ch.xpSpent);
@@ -847,6 +866,9 @@
 
     $('#dl-disc').innerHTML = D.SUGGEST.disciplines.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('');
     $('#dl-bg').innerHTML = D.SUGGEST.backgrounds.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('');
+    $('#dl-merit').innerHTML = D.MERITS.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('');
+    $('#dl-flaw').innerHTML = D.FLAWS.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('');
+    syncGenerationBlood();
     buildTabbar();
     applyBg();
     render(false);
