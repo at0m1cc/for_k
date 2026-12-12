@@ -232,7 +232,7 @@
         '<button type="button" class="del" data-act="del" data-key="' + key + '" data-i="' + i + '" aria-label="Удалить">×</button>' +
         '<div class="sub">' +
         (o.cost
-          ? '<span class="tl" style="color:var(--mut)">Очки</span>' + stepper(key + '.' + i + '.value', it.value, 1, 7)
+          ? '<span class="tl" style="color:var(--mut)">Очки</span>' + stepper(key + '.' + i + '.value', it.value, (key === 'merits' || key === 'flaws') ? 0 : 1, 7)
           : track(key + '.' + i + '.value', it.value, o.max, 0)) +
         '</div></div>';
     });
@@ -790,7 +790,7 @@
     var i = num(el.getAttribute('data-i'), 0);
     switch (act) {
       case 'add':
-        ch[key].push({ id: uid(), name: '', value: 1 });
+        ch[key].push({ id: uid(), name: '', value: (key === 'merits' || key === 'flaws') ? 0 : 1 });
         saveSoon(); render();
         setTimeout(function () {
           var els = document.querySelectorAll('[data-bind^="' + key + '."][data-bind$=".name"]');
