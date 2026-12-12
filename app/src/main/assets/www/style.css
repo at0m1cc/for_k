@@ -746,3 +746,59 @@ select { appearance: none; -webkit-appearance: none;
   .die { width:59px;height:63px;flex-basis:59px; }
   .dice-tray { gap:7px; padding:11px 5px; }
 }
+
+/* Wiki uses a full-height reading layout without the bottom navigation. */
+.tabbar.wiki-hidden { display:none !important; }
+body:has(.tabbar.wiki-hidden) main { padding-bottom:24px; }
+
+/* Sharper, larger pentagonal-trapezohedron-inspired d10 silhouette. */
+.die {
+  width:82px;
+  height:92px;
+  flex:0 0 82px;
+  filter:drop-shadow(0 3px 5px rgba(0,0,0,.24));
+}
+.die svg { width:100%;height:100%;shape-rendering:geometricPrecision; }
+.die-outline {
+  fill:rgba(255,255,255,.018);
+  stroke:#fff;
+  stroke-width:2.1;
+  stroke-linejoin:round;
+  stroke-linecap:round;
+  vector-effect:non-scaling-stroke;
+}
+.die-facets {
+  fill:none;
+  stroke:rgba(255,255,255,.72);
+  stroke-width:1.15;
+  stroke-linejoin:round;
+  stroke-linecap:round;
+  vector-effect:non-scaling-stroke;
+}
+.die-center {
+  fill:none;
+  stroke:rgba(255,255,255,.38);
+  stroke-width:.8;
+  vector-effect:non-scaling-stroke;
+}
+.die text {
+  fill:#fff;
+  font-size:26px;
+  font-weight:800;
+  letter-spacing:-.7px;
+  paint-order:stroke;
+  stroke:rgba(0,0,0,.35);
+  stroke-width:.55px;
+  stroke-linejoin:round;
+}
+.die-one .die-outline { stroke:#ff3b4e;fill:rgba(255,59,78,.045); }
+.die-one .die-facets,.die-one .die-center { stroke:rgba(255,59,78,.72); }
+.die-one text { fill:#ff4355;stroke:rgba(0,0,0,.25); }
+.die-ten .die-outline { stroke:#38e078;fill:rgba(56,224,120,.045); }
+.die-ten .die-facets,.die-ten .die-center { stroke:rgba(56,224,120,.72); }
+.die-ten text { fill:#48ed8b;stroke:rgba(0,0,0,.25); }
+.dice-tray { gap:11px; }
+@media (max-width:380px) {
+  .die { width:72px;height:81px;flex-basis:72px; }
+  .dice-tray { gap:8px; }
+}
