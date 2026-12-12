@@ -747,6 +747,7 @@
   function updateTabbar() {
     var bar = $('#tabbar');
     bar.classList.toggle('wiki-hidden', tab === 'wiki');
+    document.body.classList.toggle('wiki-reading', tab === 'wiki');
     var btns = document.querySelectorAll('#tabbar button');
     for (var i = 0; i < btns.length; i++) {
       btns[i].classList.toggle('act', btns[i].getAttribute('data-tab') === tab);
