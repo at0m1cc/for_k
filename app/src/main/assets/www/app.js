@@ -216,8 +216,16 @@
   function listBlock(title, key, o) {
     var h = '<section class="card"><h2>' + esc(title) + '</h2>';
     ch[key].forEach(function (it, i) {
-      h += '<div class="lrow"><input type="text" data-bind="' + key + '.' + i + '.name" placeholder="' + esc(o.ph) + '"' +
-        (o.dl ? ' list="' + o.dl + '"' : '') + ' value="' + esc(it.name) + '" autocomplete="off">' +
+      var nameControl;
+      if (o.options) {
+        var current = it.name, exists = o.options.indexOf(current) >= 0;
+        nameControl = '<select class="list-select" data-bind="' + key + '.' + i + '.name"><option value="">— выбрать —</option>' +
+          o.options.map(function (name) { return optionHtml(name, name, current); }).join('') +
+          (!exists && current ? optionHtml(current, current, current) : '') + '</select>';
+      } else {
+        nameControl = '<input type="text" data-bind="' + key + '.' + i + '.name" placeholder="' + esc(o.ph) + '" value="' + esc(it.name) + '" autocomplete="off">';
+      }
+      h += '<div class="lrow">' + nameControl +
         '<button type="button" class="del" data-act="del" data-key="' + key + '" data-i="' + i + '" aria-label="Удалить">×</button>' +
         '<div class="sub">' +
         (o.cost
@@ -292,8 +300,8 @@
 
   function tabAdv() {
     var ed = edition(), M = ch.maxDots;
-    var h = listBlock(ed.powerLabel || 'Дисциплины', 'disciplines', { ph: 'Выбери или введи дисциплину', dl: 'dl-disc', max: M }) +
-      listBlock('Факты биографии', 'backgrounds', { ph: 'Название', dl: 'dl-bg', max: M });
+    var h = listBlock(ed.powerLabel || 'Дисциплины', 'disciplines', { ph: 'Выбери дисциплину', options: D.DISCIPLINES, max: M }) +
+      listBlock('Факты биографии', 'backgrounds', { ph: 'Факт биографии', options: D.BACKGROUNDS, max: M });
     h += '<section class="card"><h2>Добродетели</h2>';
     D.VIRTUES.forEach(function (v) { h += traitRow(v[1], 'virtues.' + v[0], ch.virtues[v[0]], M, 1); });
     return h + '</section>';
@@ -338,8 +346,8 @@
     });
     h += '<div class="legend">Нажимай на ячейку: / ударный, ✕ летальный, ✱ аггравированный, пусто — нет урона.</div></section>';
 
-    h += listBlock('Достоинства', 'merits', { ph: 'Выбери или введи достоинство', dl: 'dl-merit', cost: true }) +
-      listBlock('Недостатки', 'flaws', { ph: 'Выбери или введи недостаток', dl: 'dl-flaw', cost: true });
+    h += listBlock('Достоинства', 'merits', { ph: 'Выбери достоинство', options: D.MERITS, cost: true }) +
+      listBlock('Недостатки', 'flaws', { ph: 'Выбери недостаток', options: D.FLAWS, cost: true });
 
     h += '<section class="card"><h2>Изъян</h2>' + areaField('', 'flaw', 3) + '</section>';
 
@@ -469,13 +477,33 @@
     return h + '</section>';
   }
 
+  function wikiSection(title, items, isClan) {
+    var h = '<section class="card wiki-section"><h2>' + esc(title) + '</h2>';
+    items.forEach(function (item) {
+      h += '<details class="wiki-entry"><summary>' + esc(item[0]) +
+        (isClan ? '<small>' + esc(item[1]) + '</small>' : '') + '</summary><p>' +
+        esc(isClan ? item[2] : item[1]) + '</p></details>';
+    });
+    return h + '</section>';
+  }
+  function tabWiki() {
+    var h = '<section class="card"><h2>Справочник V20</h2><p class="legend">Краткие справки по русскому основному руководству V20. Для спорных или нестандартных вариантов персонажа сверяйся с Рассказчиком.</p></section>';
+    h += wikiSection('Кланы', D.WIKI.clans, true);
+    h += wikiSection('Дисциплины', D.WIKI.disciplines, false);
+    h += wikiSection('Достоинства', D.MERITS.map(function (x) { return [x, 'Игровое преимущество из приложения V20. Стоимость и ограничения зависят от конкретного достоинства; смотри полное описание в книге.']; }), false);
+    h += wikiSection('Недостатки', D.FLAWS.map(function (x) { return [x, 'Игровой недостаток из приложения V20. Он даёт свободные пункты при создании персонажа; стоимость и ограничения зависят от конкретного недостатка.']; }), false);
+    h += wikiSection('Факты биографии', D.WIKI.backgrounds, false);
+    return h;
+  }
+
   var TABS = [
     ['profile', '👤', 'Профиль', tabProfile],
     ['traits', '💪', 'Свойства', tabTraits],
     ['adv', '⭐', 'Преимущ.', tabAdv],
     ['status', '🩸', 'Статус', tabStatus],
     ['notes', '📝', 'Записи', tabNotes],
-    ['create', '✅', 'Создание', tabCreate]
+    ['create', '✅', 'Создание', tabCreate],
+    ['wiki', '📚', 'Вики', tabWiki]
   ];
 
   /* ---------------------------------------------------------------
@@ -490,7 +518,7 @@
     $('#hSub').textContent = bits.join(' · ');
   }
   function buildTabbar() {
-    $('#tabbar').innerHTML = TABS.map(function (t) {
+    $('#tabbar').innerHTML = TABS.filter(function (t) { return t[0] !== 'wiki'; }).map(function (t) {
       return '<button type="button" data-tab="' + t[0] + '"><span class="ic">' + t[1] + '</span><span>' + t[2] + '</span></button>';
     }).join('');
   }
@@ -541,7 +569,8 @@
         '<b>' + esc(p.name || 'Без имени') + '</b><small>' + esc([p.clan, ed.name].filter(Boolean).join(' · ')) + '</small></button>' +
         '<button type="button" class="del" data-act="ask-del-char" data-id="' + esc(id) + '" aria-label="Удалить персонажа">🗑</button></div>';
     });
-    h += '<button type="button" class="btn primary" data-act="new">＋ Новый персонаж</button>' +
+    h += '<button type="button" class="btn" data-act="wiki">📚 Вики V20</button>' +
+      '<button type="button" class="btn primary" data-act="new">＋ Новый персонаж</button>' +
       '<button type="button" class="btn" data-act="dup">Дублировать текущего</button>' +
       '<h2>Файл</h2>' +
       '<button type="button" class="btn" data-act="save">Сохранить в файл (.json)</button>' +
@@ -710,6 +739,7 @@
       case 'del-img': ch.image = null; saveSoon(); render(); break;
 
       /* меню */
+      case 'wiki': closeMenu(); setTab('wiki'); break;
       case 'open-char': openChar(el.getAttribute('data-id')); break;
       case 'ask-del-char':
         var id = el.getAttribute('data-id');
