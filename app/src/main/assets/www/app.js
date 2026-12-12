@@ -511,6 +511,17 @@
     items.forEach(function (item) { h += wikiButton(category, item[0], subtitleFn ? subtitleFn(item) : item[1]); });
     return h + '</section>';
   }
+  function wikiPathOnePage(disc, pathName) {
+    var catalog = disc === 'Тауматургия' ? D.THAUMATURGY_PATHS : D.NECROMANCY_PATHS;
+    var p = catalog.filter(function(x){ return x.name === pathName; })[0];
+    var h = '<section class="card wiki-detail"><button type="button" class="wiki-back" data-wiki-back>← К разделам Википедиипедии</button>';
+    if (!p) return h + '<h2>Путь не найден</h2></section>';
+    h += '<div class="wiki-discipline-hero"><span>' + esc(disc) + '</span><h2>' + esc(p.name) + '</h2><p>' + esc(p.summary) + '</p><small>Основное руководство V20 · стр. ' + esc(p.page) + '</small></div>';
+    h += '<h3>Силы по точкам</h3><div class="wiki-power-list">';
+    p.levels.forEach(function(level,i){ h += '<article class="wiki-power-card"><div class="wiki-power-head"><span class="wiki-dot">' + (i+1) + '</span><div><b>' + esc(level[0]) + '</b><small>' + (i+1) + ' точка</small></div></div><p>' + esc(level[1]) + '</p><div class="wiki-rule"><b>Правила применения</b><p>Используй параметры активации, проверку и последствия, указанные для этой конкретной силы в руководстве V20. Для путей Некромантии проверки различаются между силами; у Тауматургии проверка обычно задаётся соответствующей силой и уровнем пути. Не считай все силы пути одной и той же проверкой.</p></div></article>'; });
+    return h + '</div><p class="legend">Пути и их силы представлены кратким пересказом. Ритуалы изучаются отдельно и не входят в эти пять точек пути.</p></section>';
+  }
+
   function wikiDetailPage(category, name) {
     var h = '<section class="card wiki-detail"><button type="button" class="wiki-back" data-wiki-back>← К разделам Вики</button>';
     var item, title = name, body = '';
@@ -553,6 +564,10 @@
         }
       }
     } else if (category === 'disciplines') {
+      var selectedPath = /^(Тауматургия|Некромантия): (.+)$/.exec(name);
+      if (selectedPath) {
+        return wikiPathOnePage(selectedPath[1], selectedPath[2]);
+      }
       item = D.WIKI.disciplines.filter(function (x) { return x[0] === name; })[0];
       h += '<h2>' + esc(name) + '</h2><p class="wiki-lead">' + esc(item ? item[1] : 'Дисциплина из списка V20.') + '</p>';
       if (name === 'Тауматургия' || name === 'Некромантия') {
@@ -568,8 +583,9 @@
       } else {
         var levels = D.DISCIPLINE_LEVELS[name] || [];
         if (levels.length) {
-          h += '<h3>Уровни развития</h3><p class="legend">Нажми на уровень, чтобы открыть его отдельную страницу. Здесь перечислены базовые уровни 1–5.</p>';
-          levels.forEach(function (level, i) { h += wikiButton('disc-power', name + '|' + (i + 1), 'Уровень ' + (i + 1) + ' · ' + level[0]); });
+          h += '<div class="wiki-power-list"><h3>Пять уровней Дисциплины</h3><p class="legend">Все силы собраны здесь: название, назначение и краткое практическое пояснение. Точные броски и исключения отмечены там, где они перенесены из руководства.</p>';
+          levels.forEach(function (level, i) { h += '<article class="wiki-power-card"><div class="wiki-power-head"><span class="wiki-dot">' + (i + 1) + '</span><div><b>' + esc(level[0]) + '</b><small>' + (i + 1) + ' точка</small></div></div><p>' + esc(level[1]) + '</p>' + (level[2] ? '<div class="wiki-rule"><b>Правила</b><p>' + esc(level[2]) + '</p></div>' : '<div class="wiki-rule"><b>Механика по книге</b><p>Описание эффекта перенесено в справочник; отдельные параметры проверки (пул, сложность, число успехов, длительность и сопротивление) нужно сверять с полным текстом этой силы. Не подставляю универсальный бросок: у разных Дисциплин он различается.</p></div>') + '</article>'; });
+          h += '</div>';
         } else {
           h += '<h3>Уровни развития</h3><p>Для этой особой Дисциплины отдельная таблица сил пока не перенесена. Не подменяю её механикой другой Дисциплины.</p>';
         }
@@ -626,7 +642,7 @@
   }
   function tabWiki() {
     if (wikiPage) return wikiDetailPage(wikiPage.category, wikiPage.name);
-    var h = '<section class="card"><h2>Справочник V20</h2><p class="legend">Нажми на элемент, чтобы открыть его отдельную страницу. Справочник разделён на категории и постепенно дополняется механикой из русского руководства V20.</p></section>';
+    var h = '<section class="card"><h2>Википедия V20</h2><p class="legend">Нажми на элемент, чтобы открыть его отдельную страницу. Справочник разделён на категории и собирает справочные сведения по русскому руководству V20.</p></section>';
     h += wikiGroup('Основные кланы', 'clans', D.WIKI.clans);
     h += wikiGroup('Линии крови и антитрибу', 'bloodlines', D.WIKI.bloodlines);
     h += wikiGroup('Дисциплины', 'disciplines', D.WIKI.disciplines);
@@ -714,8 +730,7 @@
         '<b>' + esc(p.name || 'Без имени') + '</b><small>' + esc([p.clan, ed.name].filter(Boolean).join(' · ')) + '</small></button>' +
         '<button type="button" class="del" data-act="ask-del-char" data-id="' + esc(id) + '" aria-label="Удалить персонажа">🗑</button></div>';
     });
-    h += '<button type="button" class="btn" data-act="wiki">📚 Вики V20</button>' +
-      '<button type="button" class="btn primary" data-act="new">＋ Новый персонаж</button>' +
+    h += '<button type="button" class="btn primary" data-act="new">＋ Новый персонаж</button>' +
       '<button type="button" class="btn" data-act="dup">Дублировать текущего</button>' +
       '<h2>Файл</h2>' +
       '<button type="button" class="btn" data-act="save">Сохранить в файл (.json)</button>' +
@@ -726,6 +741,7 @@
       '<button type="button" class="btn" data-act="reset-bg">Сбросить фон</button>' +
       '<h2>Экран</h2>' +
       '<button type="button" class="btn" data-act="fullscreen">Полноэкранный режим</button>' +
+      '<section class="card" style="margin-top:22px"><h2>Полезное</h2><p class="legend">Справочник по правилам, кланам, Дисциплинам и путям V20.</p><button type="button" class="btn" data-act="wiki">📚 Википедия</button></section>' +
       '<p class="legend" style="margin-top:18px">Данные хранятся в памяти приложения на этом устройстве. Чтобы не потерять лист — сохраняй его в файл.<br>Идея основана на онлайн-листе персонажа VtM V20 (trechkalov.com/vtm).</p>';
     $('#drawer').innerHTML = h;
   }
