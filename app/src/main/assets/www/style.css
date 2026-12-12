@@ -385,3 +385,70 @@ select { appearance: none; -webkit-appearance: none;
 .wiki-section-content .wiki-link:first-child { margin-top: 12px; }
 .wiki-rule { line-height: 1.55; }
 .wiki-rule p { margin-bottom: 0; }
+
+
+/* ---------- Баланс свободных очков и опыта ---------- */
+.point-ledger {
+  margin: 12px 0 4px; overflow: hidden;
+  border: 1px solid var(--line); border-radius: 13px;
+  background: linear-gradient(145deg,rgba(255,255,255,.035),rgba(255,255,255,.008));
+}
+.point-ledger-head,.point-ledger-row {
+  display:grid; grid-template-columns:minmax(0,1fr) auto 48px;
+  align-items:center; gap:10px; padding:10px 12px;
+}
+.point-ledger-head {
+  color:var(--mut); font-size:10px; font-weight:700;
+  letter-spacing:.09em; text-transform:uppercase;
+  background:rgba(255,255,255,.035);
+}
+.point-ledger-head span:last-child,.point-ledger-row>b { text-align:right; }
+.point-ledger-row { border-top:1px solid rgba(255,255,255,.055); }
+.point-ledger-name { min-width:0; font-size:13px; font-weight:600; }
+.point-ledger-formula { color:var(--mut); font-size:11px; white-space:nowrap; }
+.point-ledger-row>b { font-size:14px; font-variant-numeric:tabular-nums; }
+.point-ledger-row.credit { background:rgba(65,145,105,.07); }
+.point-ledger-row.credit>b { color:#80c99e; }
+.point-ledger-total {
+  display:grid; grid-template-columns:1fr 1fr; gap:10px;
+  padding:13px 12px; border-top:1px solid var(--line);
+  background:rgba(160,115,91,.09);
+}
+.point-ledger-total>div:last-child { text-align:right; }
+.point-ledger-total small,.xp-balance small { display:block; color:var(--mut); font-size:10px; letter-spacing:.06em; text-transform:uppercase; }
+.point-ledger-total strong { display:block; margin-top:3px; font-size:23px; font-variant-numeric:tabular-nums; }
+.point-ledger-total strong i { color:var(--mut); font-size:13px; font-style:normal; }
+.xp-card-title { display:flex; justify-content:space-between; align-items:center; gap:12px; }
+.xp-card-title h2 { margin-bottom:3px; }
+.xp-card-title p { margin:0; color:var(--mut); font-size:12px; }
+.xp-emblem {
+  display:grid; place-items:center; flex:0 0 44px; height:44px;
+  border:1px solid rgba(180,120,105,.4); border-radius:12px;
+  color:var(--acc2); background:rgba(111,35,42,.2); font-weight:800;
+}
+.xp-inputs { margin-top:14px; }
+.xp-balance {
+  margin-top:12px; padding:13px; border:1px solid var(--line);
+  border-radius:12px; background:rgba(255,255,255,.025);
+}
+.xp-balance>div:first-child { display:flex; justify-content:space-between; align-items:center; }
+.xp-balance strong { font-size:27px; font-variant-numeric:tabular-nums; }
+.xp-progress { height:6px; margin:9px 0 6px; overflow:hidden; border-radius:99px; background:rgba(255,255,255,.09); }
+.xp-progress span { display:block; height:100%; border-radius:inherit; background:var(--acc2); }
+.xp-costs { margin-top:12px; border:1px solid var(--line); border-radius:11px; overflow:hidden; }
+.xp-costs summary { padding:12px; cursor:pointer; font-size:13px; font-weight:650; list-style:none; }
+.xp-costs summary::-webkit-details-marker { display:none; }
+.xp-costs summary::after { content:"＋"; float:right; color:var(--acc2); }
+.xp-costs[open] summary::after { content:"−"; }
+.xp-cost-grid { display:grid; grid-template-columns:1fr 1fr; border-top:1px solid var(--line); }
+.xp-cost-grid>div { display:flex; flex-direction:column; justify-content:space-between; gap:7px; padding:10px; border-bottom:1px solid rgba(255,255,255,.05); }
+.xp-cost-grid>div:nth-child(odd) { border-right:1px solid rgba(255,255,255,.05); }
+.xp-cost-grid b { font-size:11px; font-weight:500; color:var(--mut); line-height:1.35; }
+.xp-cost-grid strong { font-size:12px; color:var(--acc2); }
+@media (max-width:380px) {
+  .point-ledger-head,.point-ledger-row { gap:6px; padding-left:9px; padding-right:9px; }
+  .point-ledger-name { font-size:12px; }
+  .point-ledger-formula { font-size:10px; }
+  .xp-cost-grid { grid-template-columns:1fr; }
+  .xp-cost-grid>div:nth-child(odd) { border-right:0; }
+}
