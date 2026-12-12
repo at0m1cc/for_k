@@ -228,11 +228,16 @@
       } else {
         nameControl = '<input type="text" data-bind="' + key + '.' + i + '.name" placeholder="' + esc(o.ph) + '" value="' + esc(it.name) + '" autocomplete="off">';
       }
+      var catalogCost = null;
+      if (key === 'merits' && Object.prototype.hasOwnProperty.call(D.MERIT_COSTS, it.name)) catalogCost = D.MERIT_COSTS[it.name];
+      if (key === 'flaws' && Object.prototype.hasOwnProperty.call(D.FLAW_COSTS, it.name)) catalogCost = D.FLAW_COSTS[it.name];
       h += '<div class="lrow">' + nameControl +
         '<button type="button" class="del" data-act="del" data-key="' + key + '" data-i="' + i + '" aria-label="Удалить">×</button>' +
         '<div class="sub">' +
         (o.cost
-          ? '<span class="tl" style="color:var(--mut)">Очки</span>' + stepper(key + '.' + i + '.value', it.value, (key === 'merits' || key === 'flaws') ? 0 : 1, 7)
+          ? (catalogCost !== null
+            ? '<span class="tl" style="color:var(--mut)">Стоимость</span><b>' + catalogCost + ' очк.</b>'
+            : '<span class="tl" style="color:var(--mut)">Своя стоимость</span>' + stepper(key + '.' + i + '.value', it.value, 0, 7))
           : track(key + '.' + i + '.value', it.value, o.max, 0)) +
         '</div></div>';
     });
