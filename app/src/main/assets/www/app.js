@@ -514,11 +514,11 @@
   function wikiPathOnePage(disc, pathName) {
     var catalog = disc === 'Тауматургия' ? D.THAUMATURGY_PATHS : D.NECROMANCY_PATHS;
     var p = catalog.filter(function(x){ return x.name === pathName; })[0];
-    var h = '<section class="card wiki-detail"><button type="button" class="wiki-back" data-wiki-back>← К разделам Википедиипедии</button>';
+    var h = '<section class="card wiki-detail"><button type="button" class="wiki-back" data-wiki-back>← К Википедии</button>';
     if (!p) return h + '<h2>Путь не найден</h2></section>';
     h += '<div class="wiki-discipline-hero"><span>' + esc(disc) + '</span><h2>' + esc(p.name) + '</h2><p>' + esc(p.summary) + '</p><small>Основное руководство V20 · стр. ' + esc(p.page) + '</small></div>';
     h += '<h3>Силы по точкам</h3><div class="wiki-power-list">';
-    p.levels.forEach(function(level,i){ h += '<article class="wiki-power-card"><div class="wiki-power-head"><span class="wiki-dot">' + (i+1) + '</span><div><b>' + esc(level[0]) + '</b><small>' + (i+1) + ' точка</small></div></div><p>' + esc(level[1]) + '</p>' + (level[2] ? '<div class="wiki-rule"><b>Правила применения</b><p>' + esc(level[2]) + '</p></div>' : '') + '</article>'; });
+    p.levels.forEach(function(level,i){ h += '<article class="wiki-power-card"><div class="wiki-power-head"><span class="wiki-dot">' + (i+1) + '</span><div><b>' + esc(level[0]) + '</b><small>' + (i+1) + ' точка</small></div></div><p>' + esc(level[1]) + '</p>' + (level[2] ? '<div class="wiki-rule"><b>Правила применения</b><p>' + esc(level[2]) + '</p></div>' : '<div class="wiki-rule wiki-rule-pending"><b>Механика из руководства</b><p>Для этой силы пока перенесено только описание эффекта. Бросок, сложность, стоимость, длительность и сопротивление здесь не указаны, чтобы не подменять правила догадками.</p></div>') + '</article>'; });
     return h + '</div><p class="legend">Пути и их силы представлены кратким пересказом. Ритуалы изучаются отдельно и не входят в эти пять точек пути.</p></section>';
   }
 
@@ -635,10 +635,10 @@
   }
   function tabWiki() {
     if (wikiPage) return wikiDetailPage(wikiPage.category, wikiPage.name);
-    var h = '<section class="card"><h2>Википедия V20</h2><p class="legend">Нажми на элемент, чтобы открыть его отдельную страницу. Справочник разделён на категории и собирает справочные сведения по русскому руководству V20.</p></section>';
+    var h = '<section class="card"><h2>Википедия V20</h2><p class="legend">Открывай Дисциплину или путь: все пять точек собраны на одной странице. Механика каждой силы приводится отдельно, если она уже перенесена из руководства.</p></section>';
     h += wikiGroup('Основные кланы', 'clans', D.WIKI.clans);
     h += wikiGroup('Линии крови и антитрибу', 'bloodlines', D.WIKI.bloodlines);
-    h += wikiGroup('Дисциплины', 'disciplines', D.WIKI.disciplines);
+    h += wikiGroup('Дисциплины', 'disciplines', D.WIKI.disciplines);\n    h += wikiGroup('Пути Тауматургии', 'path', D.THAUMATURGY_PATHS.map(function (p) { return ['Тауматургия|' + p.name, p.summary + ' · стр. ' + p.page]; }));\n    h += wikiGroup('Пути Некромантии', 'path', D.NECROMANCY_PATHS.map(function (p) { return ['Некромантия|' + p.name, p.summary + ' · стр. ' + p.page]; }));
     h += wikiGroup('Факты биографии', 'backgrounds', D.WIKI.backgrounds);
     h += wikiGroup('Создание и развитие персонажа', 'rules', [
       ['Свободные очки','Таблица стоимости при создании персонажа'],
@@ -657,7 +657,7 @@
     ['status', '🩸', 'Статус', tabStatus],
     ['notes', '📝', 'Записи', tabNotes],
     ['create', '✅', 'Создание', tabCreate],
-    ['wiki', '📚', 'Вики', tabWiki]
+    ['wiki', '📚', 'Википедия', tabWiki]
   ];
 
   /* ---------------------------------------------------------------
