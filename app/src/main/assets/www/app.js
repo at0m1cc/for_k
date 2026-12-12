@@ -421,8 +421,11 @@
     return n;
   }
   function deltaList(k, snap) {
+    var before = snap.lists[k] || {}, after = {};
+    ch[k].forEach(function (it) { after[it.id] = num(it.value, 0); });
     var n = 0;
-    ch[k].forEach(function (it) { n += Math.max(0, it.value - num(snap.lists[k][it.id])); });
+    Object.keys(before).forEach(function (id) { n += num(after[id], 0) - num(before[id], 0); });
+    ch[k].forEach(function (it) { if (!Object.prototype.hasOwnProperty.call(before, it.id)) n += num(it.value, 0); });
     return n;
   }
   function freebieInfo() {
@@ -440,8 +443,8 @@
     ];
     var cost = rows.reduce(function (acc, r) { return acc + r[1] * r[2]; }, 0);
     var merits = deltaList('merits', s);
-    var flaws = Math.min(7, deltaList('flaws', s));
-    return { rows: rows, merits: merits, flaws: flaws, spent: cost + merits - flaws };
+    var flawsRaw = deltaList('flaws', s);\n    var flaws = Math.min(7, flawsRaw);
+    return { rows: rows, merits: merits, flaws: flaws, flawsRaw: flawsRaw, spent: cost + merits - flaws };
   }
 
   function tabCreate() {
@@ -493,7 +496,28 @@
   function wikiDetailPage(category, name) {
     var h = '<section class="card wiki-detail"><button type="button" class="wiki-back" data-wiki-back>← К разделам Вики</button>';
     var item, title = name, body = '';
-    if (category === 'clans' || category === 'bloodlines') {
+    if (category === 'rules') {
+      h += '<h2>' + esc(name) + '</h2>';
+      if (name === 'Свободные очки') {
+        h += '<p class="wiki-lead">При создании стандартного персонажа игрок получает 15 свободных очков. Стоимость указана за каждый приобретаемый пункт параметра.</p>' +
+          '<table class="tbl"><thead><tr><th>Параметр</th><th>Стоимость</th></tr></thead><tbody>' +
+          '<tr><td>Характеристика</td><td>5</td></tr><tr><td>Способность</td><td>2</td></tr><tr><td>Дисциплина</td><td>7</td></tr><tr><td>Факт биографии</td><td>1</td></tr><tr><td>Добродетель</td><td>2</td></tr><tr><td>Человечность / Путь</td><td>2</td></tr><tr><td>Воля</td><td>1</td></tr></tbody></table>' +
+          '<h3>Достоинства и недостатки</h3><p>Достоинства покупаются за свободные очки по стоимости, указанной в описании достоинства. Недостатки могут дать дополнительные свободные очки; суммарно не более 7. Покупка достоинств за свободные очки и получение очков за недостатки — опциональное правило, согласуемое с Рассказчиком.</p>' +
+          '<p class="legend">Источник: глава 3, таблица «Свободные пункты», стр. 86; порядок создания персонажа — стр. 90–91.</p>';
+      } else if (name === 'Стоимость развития за опыт') {
+        h += '<p class="wiki-lead">Опыт тратится между историями. Стоимость повышения рассчитывается от текущего значения параметра. За один раз параметр можно повысить не более чем на один пункт.</p>' +
+          '<table class="tbl"><thead><tr><th>Параметр</th><th>Стоимость в опыте</th></tr></thead><tbody>' +
+          '<tr><td>Новая способность</td><td>3</td></tr><tr><td>Новая Дисциплина</td><td>10</td></tr><tr><td>Новый путь Некромантии или Тауматургии</td><td>7</td></tr><tr><td>Характеристика</td><td>Текущее значение × 4</td></tr><tr><td>Способность</td><td>Текущее значение × 2</td></tr><tr><td>Клановая Дисциплина</td><td>Текущее значение × 5</td></tr><tr><td>Сторонняя Дисциплина</td><td>Текущее значение × 7</td></tr><tr><td>Вторичный путь Некромантии или Тауматургии</td><td>Текущее значение × 4</td></tr><tr><td>Добродетель</td><td>Текущее значение × 2</td></tr><tr><td>Человечность / Путь Просветления</td><td>Текущее значение × 2</td></tr><tr><td>Воля</td><td>Текущее значение × 1</td></tr></tbody></table>' +
+          '<h3>Особое правило каитифов</h3><p>Для каитифов развитие любой Дисциплины стоит 6 × текущее значение.</p>' +
+          '<h3>Ограничения</h3><p>Новые способности и Дисциплины требуют обучения. Факты биографии не покупаются за опыт — они приобретаются сюжетным путём. Повышение добродетелей за опыт не увеличивает Человечность, Путь или Волю.</p>' +
+          '<p class="legend">Источник: глава 3, таблица «Стоимость развития», стр. 131.</p>';
+      } else if (name === 'Выдача опыта') {
+        h += '<p class="wiki-lead">Рассказчик выдаёт опыт в конце каждой игровой главы и, при необходимости, по завершении истории.</p>' +
+          '<h3>Конец главы — от 1 до 5 пунктов</h3><ul><li>1 — участие в игре (по умолчанию).</li><li>1 — пройденный путь: игрок объясняет, чему научился персонаж.</li><li>1 — актёрская игра; особо отличившийся игрок может получить 2.</li><li>1 — героизм: оправданный героический поступок с риском для себя.</li></ul>' +
+          '<h3>Конец истории — до 3 дополнительных пунктов</h3><ul><li>1 — успех: достигнуты цели истории.</li><li>1 — опасность: персонажи пережили серьёзную угрозу.</li><li>1 — мудрость: хорошая идея или план помогли преодолеть почти безнадёжную ситуацию.</li></ul>' +
+          '<p class="legend">Дополнительные награды остаются на усмотрение Рассказчика. Источник: глава 3, стр. 132.</p>';
+      }
+    } else if (category === 'clans' || category === 'bloodlines') {
       var rows = category === 'clans' ? D.WIKI.clans : D.WIKI.bloodlines;
       item = rows.filter(function (x) { return x[0] === name; })[0];
       if (item) {
@@ -589,6 +613,11 @@
     h += wikiGroup('Линии крови и антитрибу', 'bloodlines', D.WIKI.bloodlines);
     h += wikiGroup('Дисциплины', 'disciplines', D.WIKI.disciplines);
     h += wikiGroup('Факты биографии', 'backgrounds', D.WIKI.backgrounds);
+    h += wikiGroup('Создание и развитие персонажа', 'rules', [
+      ['Свободные очки','Таблица стоимости при создании персонажа'],
+      ['Стоимость развития за опыт','Таблица покупки параметров за опыт'],
+      ['Выдача опыта','Как Рассказчик выдаёт опыт за главы и истории']
+    ]);
     D.MERIT_GROUPS.forEach(function (g) { h += wikiGroup('Достоинства · ' + g.title, 'merits', g.items.map(function (x) { return [x, '']; })); });
     D.FLAW_GROUPS.forEach(function (g) { h += wikiGroup('Недостатки · ' + g.title, 'flaws', g.items.map(function (x) { return [x, '']; })); });
     return h;
