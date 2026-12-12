@@ -593,14 +593,7 @@
       }
     } else if (category === 'path') {
       var parts = name.split('|'), disc = parts[0], pathName = parts[1];
-      var catalog = disc === 'Тауматургия' ? D.THAUMATURGY_PATHS : D.NECROMANCY_PATHS;
-      item = catalog.filter(function (x) { return x.name === pathName; })[0];
-      if (item) {
-        h += '<h2>' + esc(pathName) + '</h2><p class="wiki-lead">' + esc(item.summary) + '</p><p class="legend">' + esc(disc) + ' · стр. ' + esc(item.page) + '</p><h3>Силы по точкам</h3>';
-        item.levels.forEach(function (level, i) {
-          h += wikiButton('power', name + '|' + (i + 1), 'Уровень ' + (i + 1) + ' · ' + level[0]);
-        });
-      }
+      return wikiPathOnePage(disc, pathName);
     } else if (category === 'disc-power') {
       var dp = name.split('|'), discName = dp[0], dotNo = Number(dp[1]);
       var discLevel = D.DISCIPLINE_LEVELS[discName] && D.DISCIPLINE_LEVELS[discName][dotNo - 1];
