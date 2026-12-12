@@ -1073,7 +1073,6 @@
     var a = t.closest('[data-act]');
     if (a) { onAct(a); return; }
     if (t.closest('#menuBtn')) { openMenu(); return; }
-    if (t.id === 'diceCount') { diceCount = clamp(num(t.value, 5), 1, 30); diceResults = []; render(); return; }
     if (t.id === 'overlay') { closeMenu(); return; }
     if (t.id === 'modal') { closeModal(); }
   });
@@ -1083,7 +1082,15 @@
     }
     onBind(e);
   });
-  document.addEventListener('change', onBind);
+  document.addEventListener('change', function (e) {
+    if (e.target && e.target.id === 'diceCount') {
+      diceCount = clamp(num(e.target.value, 5), 1, 30);
+      diceResults = [];
+      render();
+      return;
+    }
+    onBind(e);
+  });
 
   // Прячем нижнюю панель, пока открыта экранная клавиатура
   function isTextEl(el) { return el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && el.type === 'text')); }
