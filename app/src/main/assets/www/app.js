@@ -520,8 +520,14 @@
         if (name === 'Тауматургия') h += wikiButton('rituals', 'Тауматургические ритуалы', 'Уровни ритуалов 1–5 · стр. 228–240');
         else h += wikiButton('rituals', 'Некромантические ритуалы', 'Ритуалы · стр. 184–192');
       } else {
-        h += '<h3>Уровни развития</h3><p>Каждая точка Дисциплины открывает соответствующую силу. Полный текст сил и точные проверки для этой Дисциплины ещё переносятся из книги; здесь не подменяю их универсальными правилами.</p>';
-        h += '<p class="legend">Печатный раздел о Дисциплинах: глава 4, начиная со стр. 135. Клановые и линейные варианты могут иметь особые ограничения.</p>';
+        var levels = D.DISCIPLINE_LEVELS[name] || [];
+        if (levels.length) {
+          h += '<h3>Уровни развития</h3><p class="legend">Нажми на уровень, чтобы открыть его отдельную страницу. Здесь перечислены базовые уровни 1–5.</p>';
+          levels.forEach(function (level, i) { h += wikiButton('disc-power', name + '|' + (i + 1), 'Уровень ' + (i + 1) + ' · ' + level[0]); });
+        } else {
+          h += '<h3>Уровни развития</h3><p>Для этой особой Дисциплины отдельная таблица сил пока не перенесена. Не подменяю её механикой другой Дисциплины.</p>';
+        }
+        h += '<p class="legend">Клановые и линейные Дисциплины могут иметь специальные условия доступа; сверяй их по статье соответствующей линии крови.</p>';
       }
     } else if (category === 'path') {
       var parts = name.split('|'), disc = parts[0], pathName = parts[1];
@@ -533,6 +539,12 @@
           h += wikiButton('power', name + '|' + (i + 1), 'Уровень ' + (i + 1) + ' · ' + level[0]);
         });
       }
+    } else if (category === 'disc-power') {
+      var dp = name.split('|'), discName = dp[0], dotNo = Number(dp[1]);
+      var discLevel = D.DISCIPLINE_LEVELS[discName] && D.DISCIPLINE_LEVELS[discName][dotNo - 1];
+      h += '<h2>' + esc(discLevel ? discLevel[0] : 'Уровень Дисциплины') + '</h2><p class="wiki-lead">' + esc(discLevel ? discLevel[1] : '') + '</p>' +
+        '<p class="legend">' + esc(discName) + ' · уровень ' + dotNo + ' · глава 4 V20</p>' +
+        '<p>Здесь приведено назначение силы на этом уровне. Точные броски, затраты, длительность и ограничения следует читать в полном тексте соответствующего уровня.</p>';
     } else if (category === 'power') {
       var pp = name.split('|'), dname = pp[0], pname = pp[1], levelNo = Number(pp[2]);
       var pcatalog = dname === 'Тауматургия' ? D.THAUMATURGY_PATHS : D.NECROMANCY_PATHS;
@@ -954,6 +966,7 @@
   // Кнопка «Назад» в Android: true — событие обработано
   window.__back = function () {
     if (!$('#modal').classList.contains('hidden')) { closeModal(); return true; }
+    if (wikiPage) { wikiPage = null; render(false); return true; }
     if (menuOpen()) { closeMenu(); return true; }
     return false;
   };
