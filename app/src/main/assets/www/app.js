@@ -864,7 +864,7 @@
     ch = c ? normalize(c) : newChar();
     if (!c) persist();
 
-    $('#dl-disc').innerHTML = D.SUGGEST.disciplines.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('');
+    $('#dl-disc').innerHTML = D.DISCIPLINES.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('');
     $('#dl-bg').innerHTML = D.SUGGEST.backgrounds.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('');
     $('#dl-merit').innerHTML = D.MERITS.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('');
     $('#dl-flaw').innerHTML = D.FLAWS.map(function (x) { return '<option value="' + esc(x) + '">'; }).join('');
