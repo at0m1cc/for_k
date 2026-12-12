@@ -491,8 +491,14 @@
     h += wikiSection('Кланы', D.WIKI.clans, true);
     h += wikiSection('Линии крови и антитрибу', D.WIKI.bloodlines, false);
     h += wikiSection('Дисциплины', D.WIKI.disciplines, false);
-    h += wikiSection('Достоинства', D.MERITS.map(function (x) { var cost = D.MERIT_COSTS[x]; return [x, (cost ? 'Стоимость: ' + cost + ' свободн. пункт(а). ' : 'Стоимость указана в книге. ') + 'Преимущество персонажа из приложения V20; конкретный эффект и ограничения зависят от выбранного достоинства.']; }), false);
-    h += wikiSection('Недостатки', D.FLAWS.map(function (x) { var cost = D.FLAW_COSTS[x]; return [x, (cost ? 'Даёт ' + cost + ' свободн. пункт(а). ' : 'Размер бонуса указан в книге. ') + 'Недостаток персонажа из приложения V20; его ограничения и условия применения нужно учитывать при отыгрыше.']; }), false);
+    h += wikiSection('Достоинства', D.MERITS.map(function (x) {
+      var cost = D.MERIT_COSTS[x], detail = D.MERIT_DETAILS[x] || 'Краткое описание правила ещё не перенесено в справочник; проверьте соответствующую статью приложения V20.';
+      return [x, (cost ? 'Стоимость: ' + cost + ' свободн. пункт(а). ' : 'Стоимость переменная или требует сверки. ') + detail];
+    }), false);
+    h += wikiSection('Недостатки', D.FLAWS.map(function (x) {
+      var cost = D.FLAW_COSTS[x], detail = D.FLAW_DETAILS[x] || 'Краткое описание правила ещё не перенесено в справочник; проверьте соответствующую статью приложения V20.';
+      return [x, (cost ? 'Даёт ' + cost + ' свободн. пункт(а). ' : 'Стоимость переменная или требует сверки. ') + detail];
+    }), false);
     h += wikiSection('Факты биографии', D.WIKI.backgrounds, false);
     return h;
   }
