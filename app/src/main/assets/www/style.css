@@ -333,3 +333,12 @@ select { appearance: none; -webkit-appearance: none;
 }
 .wiki-rule b { color:var(--acc2); font-size:11px; text-transform:uppercase; letter-spacing:.06em; }
 .wiki-rule p { margin:5px 0 0; font-size:12px; line-height:1.5; color:var(--mut); }
+
+
+/* ---------- Неперенесённая механика в карточках ---------- */
+.wiki-rule-pending {
+  border-left-color: rgba(190, 160, 110, .8);
+  background: rgba(190, 160, 110, .055);
+}
+.wiki-rule-pending b { color: #c9ad78; }
+.wiki-rule-pending p { color: #b7ad9c; }
