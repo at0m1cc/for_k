@@ -507,9 +507,9 @@
       '<span><b>' + esc(name) + '</b>' + (subtitle ? '<small>' + esc(subtitle) + '</small>' : '') + '</span><span class="wiki-arrow">›</span></button>';
   }
   function wikiGroup(title, category, items, subtitleFn) {
-    var h = '<section class="card wiki-section"><h2>' + esc(title) + '</h2>';
+    var h = '<details class="card wiki-section"><summary class="wiki-section-summary"><span>' + esc(title) + '</span><span class="wiki-section-count">' + items.length + '</span></summary><div class="wiki-section-content">';
     items.forEach(function (item) { h += wikiButton(category, item[0], subtitleFn ? subtitleFn(item) : item[1]); });
-    return h + '</section>';
+    return h + '</div></details>';
   }
   function wikiPathOnePage(disc, pathName) {
     var catalog = disc === 'Тауматургия' ? D.THAUMATURGY_PATHS : D.NECROMANCY_PATHS;
@@ -584,7 +584,7 @@
         var levels = D.DISCIPLINE_LEVELS[name] || [];
         if (levels.length) {
           h += '<div class="wiki-power-list"><h3>Пять уровней Дисциплины</h3><p class="legend">Все силы собраны здесь: название, назначение и краткое практическое пояснение. Точные броски и исключения отмечены там, где они перенесены из руководства.</p>';
-          levels.forEach(function (level, i) { h += '<article class="wiki-power-card"><div class="wiki-power-head"><span class="wiki-dot">' + (i + 1) + '</span><div><b>' + esc(level[0]) + '</b><small>' + (i + 1) + ' точка</small></div></div><p>' + esc(level[1]) + '</p>' + (level[2] ? '<div class="wiki-rule"><b>Правила применения</b><p>' + esc(level[2]) + '</p></div>' : '') + '</article>'; });
+          levels.forEach(function (level, i) { h += '<article class="wiki-power-card"><div class="wiki-power-head"><span class="wiki-dot">' + (i + 1) + '</span><div><b>' + esc(level[0]) + '</b><small>' + (i + 1) + ' точка</small></div></div><p>' + esc(level[1]) + '</p>' + (level[2] ? '<div class="wiki-rule"><b>Правила применения по V20</b><p>' + esc(level[2]) + '</p></div>' : '<div class="wiki-rule wiki-rule-pending"><b>Механика ещё не перенесена</b><p>Здесь пока нет подтверждённых данных о пуле проверки, сложности, стоимости, длительности и сопротивлении. Эти параметры не подставляются автоматически.</p></div>') + '</article>'; });
           h += '</div>';
         } else {
           h += '<h3>Уровни развития</h3><p>Для этой особой Дисциплины отдельная таблица сил пока не перенесена. Не подменяю её механикой другой Дисциплины.</p>';
@@ -635,7 +635,7 @@
   }
   function tabWiki() {
     if (wikiPage) return wikiDetailPage(wikiPage.category, wikiPage.name);
-    var h = '<section class="card"><h2>Википедия V20</h2><p class="legend">Открывай Дисциплину или путь: все пять точек собраны на одной странице. Механика каждой силы приводится отдельно, если она уже перенесена из руководства.</p></section>';
+    var h = '<section class="card"><h2>Википедия V20</h2><p class="legend">Разделы ниже можно сворачивать и раскрывать. В карточках Дисциплин собраны пять уровней; для каждой силы отдельно указаны условия применения, бросок, сложность, стоимость и длительность, если они подтверждены руководством.</p></section>';
     h += wikiGroup('Основные кланы', 'clans', D.WIKI.clans);
     h += wikiGroup('Линии крови и антитрибу', 'bloodlines', D.WIKI.bloodlines);
     h += wikiGroup('Дисциплины', 'disciplines', D.WIKI.disciplines);
