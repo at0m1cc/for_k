@@ -44,6 +44,8 @@
   var saveTimer = null;
   var pendingOk = null;
   var wikiPage = null;
+  var diceCount = 5;
+  var diceResults = [];
 
   var LIST_KEYS = ['disciplines', 'backgrounds', 'merits', 'flaws', 'others', 'rituals', 'discPaths'];
 
@@ -384,6 +386,22 @@
     return h;
   }
 
+  function tabDice() {
+    var count = clamp(diceCount, 1, 30);
+    var h = '<section class="card dice-card"><div class="dice-heading"><div><h2>Бросок костей</h2><p>Бросок пула d10 для системы Storyteller</p></div><span class="dice-mark">D10</span></div>' +
+      '<label class="fld dice-count"><span>Количество кубиков</span><select id="diceCount">';
+    for (var n = 1; n <= 30; n++) h += '<option value="' + n + '"' + (n === count ? ' selected' : '') + '>' + n + ' ' + (n === 1 ? 'кубик' : (n < 5 ? 'кубика' : 'кубиков')) + '</option>';
+    h += '</select></label><div class="dice-tray" aria-live="polite">';
+    for (var i = 0; i < count; i++) {
+      var value = diceResults.length === count ? diceResults[i] : null;
+      var state = value === 1 ? ' die-one' : (value === 10 ? ' die-ten' : '');
+      h += '<div class="die' + state + (value == null ? ' die-empty' : '') + '"><svg viewBox="0 0 100 100" role="img" aria-label="' + (value == null ? 'Кубик d10' : 'Выпало ' + value) + '"><polygon class="die-outline" points="50,4 75,10 94,32 91,62 70,88 50,96 30,88 9,62 6,32 25,10"/><path class="die-facets" d="M50 4 L50 50 L94 32 M75 10 L50 50 L91 62 M70 88 L50 50 L50 96 M30 88 L50 50 L9 62 M25 10 L50 50 L6 32"/><text x="50" y="59" text-anchor="middle">' + (value == null ? '·' : value) + '</text></svg></div>';
+    }
+    h += '</div><button type="button" class="btn primary dice-roll" data-act="roll-dice"><span>⚄</span> Бросить ' + count + 'd10</button>' +
+      '<p class="dice-legend">1 — красный контур · 10 — зелёный контур · остальные результаты — белые.</p></section>';
+    return h;
+  }
+
   function tabNotes() {
     var h = listBlock('Другие параметры', 'others', { ph: 'Параметр', max: 10 });
     h += '<section class="card"><h2>История</h2>' + areaField('', 'history', 6) + '</section>';
@@ -706,6 +724,7 @@
     ['status', '🩸', 'Статус', tabStatus],
     ['notes', '📝', 'Записи', tabNotes],
     ['create', '✅', 'Создание', tabCreate],
+    ['dice', '⚄', 'Кости', tabDice],
     ['wiki', '📚', 'Википедия', tabWiki]
   ];
 
@@ -748,17 +767,23 @@
    * Меню
    * ------------------------------------------------------------- */
   function menuOpen() { return !$('#drawer').classList.contains('hidden'); }
+  var drawerCloseTimer = null;
   function openMenu() {
     persist();
+    clearTimeout(drawerCloseTimer);
     renderDrawer();
     $('#overlay').classList.remove('hidden');
     $('#drawer').classList.remove('hidden');
     $('#drawer').setAttribute('aria-hidden', 'false');
+    requestAnimationFrame(function () { $('#drawer').classList.add('open'); $('#overlay').classList.add('open'); });
   }
   function closeMenu() {
-    $('#overlay').classList.add('hidden');
-    $('#drawer').classList.add('hidden');
-    $('#drawer').setAttribute('aria-hidden', 'true');
+    var drawer = $('#drawer'), overlay = $('#overlay');
+    drawer.classList.remove('open');
+    overlay.classList.remove('open');
+    drawer.setAttribute('aria-hidden', 'true');
+    clearTimeout(drawerCloseTimer);
+    drawerCloseTimer = setTimeout(function () { drawer.classList.add('hidden'); overlay.classList.add('hidden'); }, 280);
   }
   function renderDrawer() {
     var ids = LS.get('vtm.ids', []);
@@ -927,6 +952,10 @@
       case 'roll-blood':
         rollBlood(); saveSoon(); render();
         break;
+      case 'roll-dice':
+        diceResults = Array.from({ length: clamp(diceCount, 1, 30) }, function () { return 1 + Math.floor(Math.random() * 10); });
+        render();
+        break;
       case 'freebie-start':
         ch.freebies.active = true;
         if (!num(ch.freebies.total, 0)) ch.freebies.total = 15;
@@ -1044,6 +1073,7 @@
     var a = t.closest('[data-act]');
     if (a) { onAct(a); return; }
     if (t.closest('#menuBtn')) { openMenu(); return; }
+    if (t.id === 'diceCount') { diceCount = clamp(num(t.value, 5), 1, 30); diceResults = []; render(); return; }
     if (t.id === 'overlay') { closeMenu(); return; }
     if (t.id === 'modal') { closeModal(); }
   });
