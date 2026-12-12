@@ -490,8 +490,8 @@
     var h = '<section class="card"><h2>Справочник V20</h2><p class="legend">Краткие справки по русскому основному руководству V20. Для спорных или нестандартных вариантов персонажа сверяйся с Рассказчиком.</p></section>';
     h += wikiSection('Кланы', D.WIKI.clans, true);
     h += wikiSection('Дисциплины', D.WIKI.disciplines, false);
-    h += wikiSection('Достоинства', D.MERITS.map(function (x) { return [x, 'Игровое преимущество из приложения V20. Стоимость и ограничения зависят от конкретного достоинства; смотри полное описание в книге.']; }), false);
-    h += wikiSection('Недостатки', D.FLAWS.map(function (x) { return [x, 'Игровой недостаток из приложения V20. Он даёт свободные пункты при создании персонажа; стоимость и ограничения зависят от конкретного недостатка.']; }), false);
+    h += wikiSection('Достоинства', D.MERITS.map(function (x) { var cost = D.MERIT_COSTS[x]; return [x, (cost ? 'Стоимость: ' + cost + ' свободн. пункт(а). ' : 'Стоимость указана в книге. ') + 'Преимущество персонажа из приложения V20; конкретный эффект и ограничения зависят от выбранного достоинства.']; }), false);
+    h += wikiSection('Недостатки', D.FLAWS.map(function (x) { var cost = D.FLAW_COSTS[x]; return [x, (cost ? 'Даёт ' + cost + ' свободн. пункт(а). ' : 'Размер бонуса указан в книге. ') + 'Недостаток персонажа из приложения V20; его ограничения и условия применения нужно учитывать при отыгрыше.']; }), false);
     h += wikiSection('Факты биографии', D.WIKI.backgrounds, false);
     return h;
   }
@@ -803,6 +803,12 @@
       v = num(String(v).replace(',', '.'), 0);
     }
     setp(ch, path, v);
+    var match = path.match(/^(merits|flaws)\.(\d+)\.name$/);
+    if (match) {
+      var catalog = match[1] === 'merits' ? D.MERIT_COSTS : D.FLAW_COSTS;
+      var cost = catalog[ch[match[1]][Number(match[2])].name];
+      if (cost) ch[match[1]][Number(match[2])].value = cost;
+    }
     saveSoon();
     afterBind(path);
     if (el.getAttribute('data-rerender') && e.type === 'change') render();
