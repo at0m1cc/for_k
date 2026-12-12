@@ -418,10 +418,13 @@
 
   function takeSnap() {
     var s = { attrs: Object.assign({}, ch.attrs), abil: Object.assign({}, ch.abil), virtues: Object.assign({}, ch.virtues), path: ch.path, willpower: ch.willpower, lists: {} };
-    ['disciplines', 'backgrounds', 'merits', 'flaws'].forEach(function (k) {
+    ['disciplines', 'backgrounds'].forEach(function (k) {
       s.lists[k] = {};
       ch[k].forEach(function (it) { s.lists[k][it.id] = it.value; });
     });
+    // Merits and flaws are always part of the freebie budget, even if selected before tracking starts.
+    s.lists.merits = {};
+    s.lists.flaws = {};
     return s;
   }
   function deltaObj(cur, snap) {
