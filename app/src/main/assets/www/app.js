@@ -501,7 +501,7 @@
           var profile = D.CLAN_PROFILE[item[0]] || {};
           h += '<h2>' + esc(item[0]) + '</h2><p class="wiki-lead">' + esc(item[2]) + '</p>' +
             '<h3>Прозвище и фракция</h3><p>' + esc(profile.nickname || '—') + ' · ' + esc(profile.faction || '—') + '</p>' +
-            '<h3>Клановые дисциплины</h3><p>' + esc(item[1]) + '</p>' +
+            '<h3>Клановые дисциплины</h3>' + item[1].split(',').map(function (d) { return wikiButton('disciplines', d.trim(), 'Клановая Дисциплина'); }).join('') +
             '<h3>Клановый изъян</h3><p>' + esc(profile.flaw || 'Сведения об изъяне требуют переноса из книги.') + '</p>' +
             '<h3>Создание персонажа</h3><p>' + esc(profile.creation || 'Особенности создания персонажа уточняются по тексту клана.') + '</p>' +
             '<p class="legend">Профиль основан на описании клана в основном руководстве V20. Для линий крови и антитрибу смотри отдельный раздел.</p>';
@@ -561,8 +561,13 @@
       item = D.WIKI.backgrounds.filter(function (x) { return x[0] === name; })[0];
       h += '<h2>' + esc(name) + '</h2><p class="wiki-lead">' + esc(item ? item[1] : '') + '</p><h3>Что даёт каждая точка</h3>';
       var dots = D.BACKGROUND_DOTS[name] || [];
-      dots.forEach(function (v, i) { h += '<div class="wiki-level"><b>' + '•'.repeat(i + 1) + ' · ' + (i + 1) + ' точ.' + '</b><p>' + esc(v) + '</p></div>'; });
+      dots.forEach(function (v, i) { h += wikiButton('background-dot', name + '|' + (i + 1), 'Уровень ' + (i + 1) + ' · ' + v); });
       h += '<p class="legend">Факты биографии должны быть объяснены в истории персонажа. Некоторые из них доступны только определённым фракциям или типам персонажей.</p>';
+    } else if (category === 'background-dot') {
+      var bd = name.split('|'), bgName = bd[0], bgDot = Number(bd[1]);
+      var bgLevels = D.BACKGROUND_DOTS[bgName] || [];
+      h += '<h2>' + esc(bgName) + ' · ' + bgDot + ' точ.</h2><p class="wiki-lead">' + esc(bgLevels[bgDot - 1] || '') + '</p>' +
+        '<p class="legend">Уровень факта биографии по основному руководству V20. Для «Домена» часть пунктов можно распределять между размером и защищённостью.</p>';
     } else if (category === 'merits' || category === 'flaws') {
       var details = category === 'merits' ? D.MERIT_DETAILS : D.FLAW_DETAILS;
       var costs = category === 'merits' ? D.MERIT_COSTS : D.FLAW_COSTS;
