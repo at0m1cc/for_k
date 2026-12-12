@@ -638,7 +638,9 @@
     var h = '<section class="card"><h2>Википедия V20</h2><p class="legend">Открывай Дисциплину или путь: все пять точек собраны на одной странице. Механика каждой силы приводится отдельно, если она уже перенесена из руководства.</p></section>';
     h += wikiGroup('Основные кланы', 'clans', D.WIKI.clans);
     h += wikiGroup('Линии крови и антитрибу', 'bloodlines', D.WIKI.bloodlines);
-    h += wikiGroup('Дисциплины', 'disciplines', D.WIKI.disciplines);\n    h += wikiGroup('Пути Тауматургии', 'path', D.THAUMATURGY_PATHS.map(function (p) { return ['Тауматургия|' + p.name, p.summary + ' · стр. ' + p.page]; }));\n    h += wikiGroup('Пути Некромантии', 'path', D.NECROMANCY_PATHS.map(function (p) { return ['Некромантия|' + p.name, p.summary + ' · стр. ' + p.page]; }));
+    h += wikiGroup('Дисциплины', 'disciplines', D.WIKI.disciplines);
+    h += wikiGroup('Пути Тауматургии', 'path', D.THAUMATURGY_PATHS.map(function (p) { return ['Тауматургия|' + p.name, p.summary + ' · стр. ' + p.page]; }));
+    h += wikiGroup('Пути Некромантии', 'path', D.NECROMANCY_PATHS.map(function (p) { return ['Некромантия|' + p.name, p.summary + ' · стр. ' + p.page]; }));
     h += wikiGroup('Факты биографии', 'backgrounds', D.WIKI.backgrounds);
     h += wikiGroup('Создание и развитие персонажа', 'rules', [
       ['Свободные очки','Таблица стоимости при создании персонажа'],
@@ -647,6 +649,7 @@
     ]);
     D.MERIT_GROUPS.forEach(function (g) { h += wikiGroup('Достоинства · ' + g.title, 'merits', g.items.map(function (x) { return [x, '']; })); });
     D.FLAW_GROUPS.forEach(function (g) { h += wikiGroup('Недостатки · ' + g.title, 'flaws', g.items.map(function (x) { return [x, '']; })); });
+    h += '<section class="card wiki-source-note"><h2>Источники и примечание</h2><p>Справочные материалы по правилам Vampire: The Masquerade 20th Anniversary Edition (V20) подготовлены на основе соответствующего руководства. Описания в приложении являются редакционным пересказом; для спорных ситуаций и полного контекста используйте оригинальную книгу и решение Рассказчика.</p><p class="legend">Vampire: The Masquerade 20th Anniversary Edition. White Wolf Publishing.</p></section>';
     return h;
   }
 
