@@ -452,3 +452,90 @@ select { appearance: none; -webkit-appearance: none;
   .xp-cost-grid { grid-template-columns:1fr; }
   .xp-cost-grid>div:nth-child(odd) { border-right:0; }
 }
+
+
+/* ---------- Читаемость механик дисциплин и путей ---------- */
+.wiki-power-card > p {
+  font-size: 16px;
+  line-height: 1.68;
+  color: var(--txt);
+}
+.wiki-rule {
+  padding: 13px 14px;
+  margin-top: 13px;
+}
+.wiki-rule b {
+  font-size: 12px;
+  letter-spacing: .055em;
+}
+.wiki-rule p {
+  margin-top: 7px;
+  font-size: 15.5px;
+  line-height: 1.72;
+  color: #d6d2ce;
+}
+.wiki-path-one-page .wiki-power-card > p,
+.wiki-detail .wiki-power-card > p {
+  font-size: 16px;
+  line-height: 1.68;
+}
+.wiki-detail .wiki-lead {
+  font-size: 16px;
+  line-height: 1.65;
+}
+
+/* ---------- Таблицы создания персонажа и развития ---------- */
+.point-table {
+  border-collapse: separate;
+  border-spacing: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: linear-gradient(150deg, rgba(255,255,255,.035), rgba(255,255,255,.012));
+  font-size: 15px;
+  margin: 12px 0 18px;
+}
+.point-table caption {
+  caption-side: top;
+  text-align: left;
+  color: var(--mut);
+  font-size: 12px;
+  line-height: 1.45;
+  padding: 0 2px 9px;
+}
+.point-table thead th {
+  padding: 12px 13px;
+  color: #f0d8d8;
+  background: rgba(179,18,43,.19);
+  border-bottom: 1px solid rgba(224,52,79,.28);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+}
+.point-table thead th:first-child { text-align: left; }
+.point-table thead th:last-child { text-align: right; }
+.point-table tbody td {
+  padding: 11px 13px;
+  border-bottom: 1px solid rgba(255,255,255,.065);
+  line-height: 1.4;
+}
+.point-table tbody tr:last-child td { border-bottom: 0; }
+.point-table tbody tr:nth-child(even) td {
+  background: rgba(255,255,255,.022);
+}
+.point-table tbody td:first-child {
+  color: var(--txt);
+  font-weight: 600;
+}
+.point-table tbody td:last-child {
+  color: #f0c1c7;
+  font-weight: 800;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 380px) {
+  .wiki-rule p { font-size: 14.5px; line-height: 1.65; }
+  .point-table thead th, .point-table tbody td { padding: 10px 9px; }
+}
