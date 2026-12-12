@@ -489,6 +489,7 @@
   function tabWiki() {
     var h = '<section class="card"><h2>Справочник V20</h2><p class="legend">Краткие справки по русскому основному руководству V20. Для спорных или нестандартных вариантов персонажа сверяйся с Рассказчиком.</p></section>';
     h += wikiSection('Кланы', D.WIKI.clans, true);
+    h += wikiSection('Линии крови и антитрибу', D.WIKI.bloodlines, false);
     h += wikiSection('Дисциплины', D.WIKI.disciplines, false);
     h += wikiSection('Достоинства', D.MERITS.map(function (x) { var cost = D.MERIT_COSTS[x]; return [x, (cost ? 'Стоимость: ' + cost + ' свободн. пункт(а). ' : 'Стоимость указана в книге. ') + 'Преимущество персонажа из приложения V20; конкретный эффект и ограничения зависят от выбранного достоинства.']; }), false);
     h += wikiSection('Недостатки', D.FLAWS.map(function (x) { var cost = D.FLAW_COSTS[x]; return [x, (cost ? 'Даёт ' + cost + ' свободн. пункт(а). ' : 'Размер бонуса указан в книге. ') + 'Недостаток персонажа из приложения V20; его ограничения и условия применения нужно учитывать при отыгрыше.']; }), false);
