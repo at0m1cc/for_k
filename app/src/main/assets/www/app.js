@@ -977,8 +977,14 @@
     if (path === 'profile.name' || path === 'profile.clan' || path === 'profile.generation' || path === 'edition') updateHeader();
     if (path === 'profile.generation' || path === 'edition') { syncGenerationBlood(); saveSoon(); render(); }
     if (path === 'xpTotal' || path === 'xpSpent') {
+      var left = ch.xpTotal - ch.xpSpent;
       var el = $('#xpLeft');
-      if (el) el.textContent = String(ch.xpTotal - ch.xpSpent);
+      if (el) { el.textContent = String(left); el.classList.toggle('neg', left < 0); }
+      var bar = $('.xp-progress span');
+      var ratio = ch.xpTotal > 0 ? clamp(ch.xpSpent / ch.xpTotal * 100, 0, 100) : 0;
+      if (bar) bar.style.width = ratio + '%';
+      var pct = $('.xp-balance > small');
+      if (pct) pct.textContent = Math.round(ratio) + '% использовано';
     }
   }
 
