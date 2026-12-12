@@ -518,7 +518,7 @@
     if (!p) return h + '<h2>Путь не найден</h2></section>';
     h += '<div class="wiki-discipline-hero"><span>' + esc(disc) + '</span><h2>' + esc(p.name) + '</h2><p>' + esc(p.summary) + '</p><small>Основное руководство V20 · стр. ' + esc(p.page) + '</small></div>';
     h += '<h3>Силы по точкам</h3><div class="wiki-power-list">';
-    p.levels.forEach(function(level,i){ h += '<article class="wiki-power-card"><div class="wiki-power-head"><span class="wiki-dot">' + (i+1) + '</span><div><b>' + esc(level[0]) + '</b><small>' + (i+1) + ' точка</small></div></div><p>' + esc(level[1]) + '</p></article>'; });
+    p.levels.forEach(function(level,i){ h += '<article class="wiki-power-card"><div class="wiki-power-head"><span class="wiki-dot">' + (i+1) + '</span><div><b>' + esc(level[0]) + '</b><small>' + (i+1) + ' точка</small></div></div><p>' + esc(level[1]) + '</p>' + (level[2] ? '<div class="wiki-rule"><b>Правила применения</b><p>' + esc(level[2]) + '</p></div>' : '') + '</article>'; });
     return h + '</div><p class="legend">Пути и их силы представлены кратким пересказом. Ритуалы изучаются отдельно и не входят в эти пять точек пути.</p></section>';
   }
 
