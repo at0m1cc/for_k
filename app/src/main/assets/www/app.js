@@ -943,9 +943,23 @@
       v = num(String(v).replace(',', '.'), 0);
     }
     setp(ch, path, v);
+    // Choosing a catalog merit/flaw assigns its printed point value automatically.
+    var meritMatch = path.match(/^merits\.(\d+)\.name$/);
+    var flawMatch = path.match(/^flaws\.(\d+)\.name$/);
+    if (meritMatch) {
+      var meritItem = ch.merits[Number(meritMatch[1])];
+      if (meritItem && Object.prototype.hasOwnProperty.call(D.MERIT_COSTS, meritItem.name)) {
+        meritItem.value = D.MERIT_COSTS[meritItem.name];
+      }
+    } else if (flawMatch) {
+      var flawItem = ch.flaws[Number(flawMatch[1])];
+      if (flawItem && Object.prototype.hasOwnProperty.call(D.FLAW_COSTS, flawItem.name)) {
+        flawItem.value = D.FLAW_COSTS[flawItem.name];
+      }
+    }
     saveSoon();
     afterBind(path);
-    if (el.getAttribute('data-rerender') && e.type === 'change') render();
+    if ((el.getAttribute('data-rerender') || meritMatch || flawMatch) && e.type === 'change') render();
   }
 
   document.addEventListener('click', function (e) {
