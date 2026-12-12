@@ -368,10 +368,19 @@
 
     h += '<section class="card"><h2>Изъян</h2>' + areaField('', 'flaw', 3) + '</section>';
 
-    h += '<section class="card"><h2>Опыт</h2><div class="two">' +
-      textField('Всего', 'xpTotal', { num: 1, ph: '0' }) + textField('Потрачено', 'xpSpent', { num: 1, ph: '0' }) +
-      '</div><div class="trow"><span class="tl">Осталось</span><b id="xpLeft">' + (ch.xpTotal - ch.xpSpent) + '</b></div>' +
-      areaField('Заметки об опыте', 'xpNotes', 3) + '</section>';
+    var xpLeft = ch.xpTotal - ch.xpSpent;
+    var xpRatio = ch.xpTotal > 0 ? clamp(ch.xpSpent / ch.xpTotal * 100, 0, 100) : 0;
+    h += '<section class="card xp-card"><div class="xp-card-title"><div><h2>Опыт персонажа</h2><p>Учёт заработанных и потраченных пунктов</p></div><span class="xp-emblem">XP</span></div><div class="two xp-inputs">' +
+      textField('Заработано всего', 'xpTotal', { num: 1, ph: '0' }) + textField('Потрачено', 'xpSpent', { num: 1, ph: '0' }) +
+      '</div><div class="xp-balance"><div><small>Доступно</small><strong id="xpLeft" class="' + (xpLeft < 0 ? 'neg' : '') + '">' + xpLeft + '</strong></div><div class="xp-progress"><span style="width:' + xpRatio + '%"></span></div><small>' + Math.round(xpRatio) + '% использовано</small></div>' +
+      '<details class="xp-costs"><summary>Таблица стоимости развития</summary><div class="xp-cost-grid">' +
+      '<div><b>Новая способность</b><strong>3 XP</strong></div><div><b>Новая Дисциплина</b><strong>10 XP</strong></div>' +
+      '<div><b>Новый путь Некромантии / Тауматургии</b><strong>7 XP</strong></div><div><b>Характеристика</b><strong>текущая × 4</strong></div>' +
+      '<div><b>Способность</b><strong>текущая × 2</strong></div><div><b>Клановая Дисциплина</b><strong>текущая × 5</strong></div>' +
+      '<div><b>Сторонняя Дисциплина</b><strong>текущая × 7</strong></div><div><b>Вторичный путь</b><strong>текущий × 4</strong></div>' +
+      '<div><b>Добродетель</b><strong>текущая × 2</strong></div><div><b>Человечность / Путь</b><strong>текущий × 2</strong></div><div><b>Сила воли</b><strong>текущая × 1</strong></div>' +
+      '</div><p class="legend">Стоимость указана в пунктах опыта. Повышение добродетели не увеличивает автоматически Человечность, Путь или Силу воли.</p></details>' +
+      areaField('История получения и траты опыта', 'xpNotes', 3) + '</section>';
     return h;
   }
 
@@ -488,14 +497,14 @@
         '<button type="button" class="btn primary" data-act="freebie-start">Начать распределение свободных очков</button>';
     } else {
       var left = num(f.total, 15) - info.spent;
-      h += '<table class="tbl">';
+      h += '<div class="point-ledger">';
+      h += '<div class="point-ledger-head"><span>Категория</span><span>Расчёт</span><span>Очки</span></div>';
       info.rows.forEach(function (r) {
-        if (r[1] > 0) h += '<tr><td>' + esc(r[0]) + ' <span style="color:var(--mut)">+' + r[1] + ' × ' + r[2] + '</span></td><td>' + (r[1] * r[2]) + '</td></tr>';
+        if (r[1] > 0) h += '<div class="point-ledger-row"><span class="point-ledger-name">' + esc(r[0]) + '</span><span class="point-ledger-formula">' + r[1] + ' × ' + r[2] + '</span><b>' + (r[1] * r[2]) + '</b></div>';
       });
-      if (info.merits > 0) h += '<tr><td>Достоинства</td><td>' + info.merits + '</td></tr>';
-      if (info.flaws > 0) h += '<tr><td>Недостатки (макс. 7)</td><td class="pos">−' + info.flaws + '</td></tr>';
-      h += '<tr class="total"><td>Потрачено</td><td>' + info.spent + ' / ' + num(f.total, 15) + '</td></tr>' +
-        '<tr class="total"><td>Осталось</td><td class="' + (left < 0 ? 'neg' : 'pos') + '">' + left + '</td></tr></table>' +
+      if (info.merits > 0) h += '<div class="point-ledger-row"><span class="point-ledger-name">Достоинства</span><span class="point-ledger-formula">покупка</span><b>' + info.merits + '</b></div>';
+      if (info.flaws > 0) h += '<div class="point-ledger-row credit"><span class="point-ledger-name">Недостатки</span><span class="point-ledger-formula">возврат · максимум 7</span><b>−' + info.flaws + '</b></div>';
+      h += '<div class="point-ledger-total"><div><small>Потрачено</small><strong>' + info.spent + ' <i>/ ' + num(f.total, 15) + '</i></strong></div><div><small>Остаток</small><strong class="' + (left < 0 ? 'neg' : 'pos') + '">' + left + '</strong></div></div></div>' +
         '<button type="button" class="btn" data-act="freebie-stop">Завершить распределение</button>';
     }
     return h + '</section>';
