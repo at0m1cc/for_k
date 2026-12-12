@@ -395,7 +395,7 @@
     for (var i = 0; i < count; i++) {
       var value = diceResults.length === count ? diceResults[i] : null;
       var state = value === 1 ? ' die-one' : (value === 10 ? ' die-ten' : '');
-      h += '<div class="die' + state + (value == null ? ' die-empty' : '') + '"><svg viewBox="0 0 100 112" role="img" aria-label="' + (value == null ? 'Кубик d10' : 'Выпало ' + value) + '"><path class="die-outline" d="M50 3 L78 14 L96 39 L88 70 L68 99 L32 99 L12 70 L4 39 L22 14 Z"/><path class="die-facets" d="M50 3 L50 55 L22 14 M78 14 L50 55 L96 39 M96 39 L50 55 L88 70 M88 70 L50 55 L68 99 M68 99 L50 55 L32 99 M32 99 L50 55 L12 70 M12 70 L50 55 L4 39 M4 39 L50 55 L22 14 M22 14 L50 55 L78 14"/><path class="die-center" d="M22 14 L78 14 L96 39 L88 70 L68 99 L32 99 L12 70 L4 39 Z"/><text x="50" y="64" text-anchor="middle">' + (value == null ? '10' : value) + '</text></svg></div>';
+      h += '<div class="die' + state + (value == null ? ' die-empty' : '') + '"><svg viewBox="0 0 100 100" role="img" aria-label="' + (value == null ? 'Кубик d10' : 'Выпало ' + value) + '"><path class="die-outline" d="M29 5 L71 5 L95 29 L95 71 L71 95 L29 95 L5 71 L5 29 Z"/><text x="50" y="59" text-anchor="middle">' + (value == null ? '10' : value) + '</text></svg></div>';
     }
     h += '</div><button type="button" class="btn primary dice-roll" data-act="roll-dice"><span>⚄</span> Бросить ' + count + 'd10</button>' +
       '<p class="dice-legend">1 — красный контур · 10 — зелёный контур · остальные результаты — белые.</p></section>';
