@@ -342,3 +342,46 @@ select { appearance: none; -webkit-appearance: none;
 }
 .wiki-rule-pending b { color: #c9ad78; }
 .wiki-rule-pending p { color: #b7ad9c; }
+
+
+/* Сворачиваемые разделы общей Википедии */
+.wiki-section {
+  padding: 0;
+  overflow: hidden;
+}
+.wiki-section-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 17px 18px;
+  cursor: pointer;
+  list-style: none;
+  font-weight: 700;
+  color: var(--txt);
+  user-select: none;
+}
+.wiki-section-summary::-webkit-details-marker { display: none; }
+.wiki-section-summary::after {
+  content: "＋";
+  color: var(--mut);
+  font-size: 1.15rem;
+  margin-left: auto;
+}
+.wiki-section[open] > .wiki-section-summary::after { content: "−"; }
+.wiki-section-summary > span:first-child { flex: 1; }
+.wiki-section-count {
+  color: var(--mut);
+  font-size: .78rem;
+  font-weight: 600;
+  padding: 3px 8px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+.wiki-section-content {
+  padding: 0 14px 14px;
+  border-top: 1px solid var(--line);
+}
+.wiki-section-content .wiki-link:first-child { margin-top: 12px; }
+.wiki-rule { line-height: 1.55; }
+.wiki-rule p { margin-bottom: 0; }
