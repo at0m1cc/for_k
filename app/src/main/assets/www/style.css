@@ -312,6 +312,13 @@ select { appearance: none; -webkit-appearance: none;
 .wiki-discipline-hero h2 { margin:10px 0 6px; font-size:23px; }
 .wiki-discipline-hero p { margin:0 0 10px; max-width:58ch; }
 .wiki-discipline-hero small { color:var(--mut); font-size:11px; }
+.wiki-level-group { display:grid; gap:9px; margin:15px 0 18px; }
+.wiki-level-heading {
+  display:flex; align-items:baseline; justify-content:space-between; gap:10px;
+  padding:0 2px 2px; border-bottom:1px solid var(--line);
+}
+.wiki-level-heading b { color:var(--acc2); font-size:14px; letter-spacing:.03em; }
+.wiki-level-heading small { color:var(--mut); font-size:11px; }
 .wiki-power-list { display:grid; gap:11px; }
 .wiki-power-card {
   padding:13px 13px 12px; border:1px solid var(--line); border-radius:13px;
