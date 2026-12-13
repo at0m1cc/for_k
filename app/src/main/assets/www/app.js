@@ -645,14 +645,24 @@
         if (name === 'Мощь') disciplineSummaries[name] = 'Сверхъестественная физическая сила: сокрушительные удары, нечеловеческие прыжки, хватка и разрушение преград.';
         h += '<div class="wiki-discipline-hero"><span>Дисциплина ' + (v5Discipline ? 'V5' : 'V20') + '</span><h2>' + esc(name) + '</h2><p>' + esc(disciplineSummaries[name] || 'Сверхъестественная способность Сородичей. Доступные силы и их ограничения зависят от уровня Дисциплины и хроники.') + '</p><small>' + (v5Discipline ? 'Правила и способности по Vampire: The Masquerade 5th Edition.' : 'Силы расположены по возрастанию уровня; старшие силы отмечаются отдельно, если их уровень указан в данных.') + '</small></div>';
         if (levels.length) {
-          h += '<h3>Силы Дисциплины</h3><div class="wiki-power-list">';
+          h += '<h3>Силы Дисциплины</h3>';
+          var levelGroups = {};
           levels.forEach(function (level, i) {
             var dot = Number(level[3] || (i + 1));
-            var elder = dot > 5;
-            h += '<article class="wiki-power-card"><div class="wiki-power-head"><span class="wiki-dot">' + dot + '</span><div><b>' + esc(level[0]) + '</b><small>' + (elder ? 'Старшая сила · ' : '') + dot + ' точка</small></div></div><p>' + esc(level[1]) + '</p>' +
-              (level[2] ? '<div class="wiki-rule"><b>Механика и применение</b><p>' + esc(level[2]) + '</p></div>' : '<div class="wiki-rule wiki-rule-pending"><b>Механика требует сверки</b><p>Для этой силы пока не внесены подтверждённые пул проверки, сложность, затраты, длительность и способы сопротивления. Я не подставляю правила другой силы вместо них.</p></div>') + '</article>';
+            if (!levelGroups[dot]) levelGroups[dot] = [];
+            levelGroups[dot].push(level);
           });
-          h += '</div>';
+          Object.keys(levelGroups).map(Number).sort(function (a, b) { return a - b; }).forEach(function (dot) {
+            var group = levelGroups[dot];
+            var countLabel = group.length === 1 ? 'способность' : (group.length < 5 ? 'способности' : 'способностей');
+            h += '<section class="wiki-level-group"><div class="wiki-level-heading"><b>' + dot + ' точка</b><small>' + group.length + ' ' + countLabel + '</small></div><div class="wiki-power-list">';
+            group.forEach(function (level) {
+              var elder = dot > 5;
+              h += '<article class="wiki-power-card"><div class="wiki-power-head"><span class="wiki-dot">' + dot + '</span><div><b>' + esc(level[0]) + '</b><small>' + (elder ? 'Старшая сила · ' : '') + dot + ' точка</small></div></div><p>' + esc(level[1]) + '</p>' +
+                (level[2] ? '<div class="wiki-rule"><b>Механика и применение</b><p>' + esc(level[2]) + '</p></div>' : '<div class="wiki-rule wiki-rule-pending"><b>Механика требует сверки</b><p>Для этой силы пока не внесены подтверждённые пул проверки, сложность, затраты, длительность и способы сопротивления. Я не подставляю правила другой силы вместо них.</p></div>') + '</article>';
+            });
+            h += '</div></section>';
+          });
         } else {
           h += '<h3>Силы Дисциплины</h3><p>Подробные уровни этой Дисциплины ещё не внесены в локальную базу. Здесь не будут показываться выдуманные способности.</p>';
         }
