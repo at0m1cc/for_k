@@ -5,12 +5,14 @@
  */
 'use strict';
 
-function runSmoke(dataSource, appSource) {
+function runSmoke(scripts) {
   function check(condition, message) {
     if (!condition) throw new Error(message);
   }
-  var data = new Function('window', dataSource + ';return window.VTM_DATA;')({});
+  check(scripts[0].path === 'data.js' && scripts[scripts.length - 1].path === 'app.js', 'Script load order');
+  check(new Set(scripts.map(function (s) { return s.path; })).size === scripts.length, 'Duplicate script tags');
   var nodes = new Map(), storage = new Map(), failWrite = false;
+  var listeners = {}, exported = null;
   function node(id) {
     if (!nodes.has(id)) {
       var classes = new Set(['hidden']);
@@ -23,28 +25,44 @@ function runSmoke(dataSource, appSource) {
           contains: function (k) { return classes.has(k); }
         },
         setAttribute: function () {},
-        addEventListener: function () {}
+        listeners: {},
+        addEventListener: function (type, callback) { this.listeners[type] = callback; }
       });
     }
     return nodes.get(id);
   }
   var doc = {
     querySelector: node, querySelectorAll: function () { return []; },
-    body: node('body'), addEventListener: function () {}, hidden: false
+    body: node('body'), addEventListener: function (type, callback) { listeners[type] = callback; }, hidden: false
   };
-  var win = { VTM_DATA: data, addEventListener: function () {}, scrollTo: function () {}, pageYOffset: 0 };
+  var win = {
+    addEventListener: function () {}, scrollTo: function () {}, pageYOffset: 0,
+    Android: { saveFile: function (name, content) { exported = {name: name, content: content}; } }
+  };
+  function FakeFileReader() {}
+  FakeFileReader.prototype.readAsText = function (file) { this.result = file.text; this.onload(); };
   var local = {
     getItem: function (k) { return storage.has(k) ? storage.get(k) : null; },
     setItem: function (k, v) { if (failWrite) throw new Error('quota'); storage.set(k, v); },
     removeItem: function (k) { storage.delete(k); }
   };
-  // Expose private functions in the test copy only; the APK has no test hook.
+  // Execute scripts in the same order as index.html. Expose instances only in the test copy.
   var marker = '  init();\n  window.VTM_READY = true;';
-  check(appSource.includes(marker), 'Startup marker changed: update smoke test');
-  var instrumented = appSource.replace(marker,
-    '  init();\n  window.test = {newChar, normalize, takeSnap, freebieInfo, rollBlood, generationBlood, setTab, wikiDetailPage, openWikiPage, backWiki, persist, onAct, setChar:function(c){ch=c}, getChar:function(){return ch}};\n  window.VTM_READY = true;');
-  new Function('window', 'document', 'localStorage', 'setTimeout', 'clearTimeout', instrumented)(
-    win, doc, local, function () { return 1; }, function () {});
+  var hook = '  init();\n  window.test = Object.assign({}, character, rules, shell, wiki, storage, events, {setChar:function(c){session.ch=c}, getChar:function(){return session.ch}});\n  window.VTM_READY = true;';
+  scripts.forEach(function (script) {
+    var source = script.source;
+    if (script.path === 'app.js') {
+      check(source.includes(marker), 'Startup marker changed: update smoke test');
+      source = source.replace(marker, hook);
+    }
+    try {
+      new Function('window', 'document', 'localStorage', 'setTimeout', 'clearTimeout', 'FileReader', 'requestAnimationFrame', source)(
+        win, doc, local, function () { return 1; }, function () {}, FakeFileReader, function (callback) { callback(); });
+    } catch (error) {
+      throw new Error('Failed to execute ' + script.path + ': ' + error.message);
+    }
+  });
+  var data = win.VTM_DATA;
   check(win.VTM_READY === true, 'Fresh startup');
   var t = win.test, c = t.newChar();
   c.profile.generation = '8-е';
@@ -126,13 +144,66 @@ function runSmoke(dataSource, appSource) {
   t.onAct({getAttribute: function (k) { return k === 'data-act' ? 'new' : null; }});
   check(t.getChar() === before, 'Do not discard unsaved character');
   failWrite = false;
-  return { tabs: tabs.length, wikiPages: pages, result: 'passed' };
+
+  // Drive the registered event listeners rather than calling only private functions.
+  function click(selector, attrs) {
+    var target = {
+      closest: function (query) { return selector === query ? target : null; },
+      getAttribute: function (key) { return attrs[key] || null; }
+    };
+    listeners.click({target:target});
+  }
+  function bind(path, value) {
+    listeners.change({type:'change', target:{
+      value:value, getAttribute:function (key) { return key === 'data-bind' ? path : null; }
+    }});
+  }
+  click('[data-act]', {'data-act':'new'});
+  var first = t.getChar();
+  bind('profile.name', 'Проверка');
+  bind('profile.generation', '7-е');
+  check(first.profile.name === 'Проверка' && first.bloodMax === 20 && first.perTurn === 4, 'Editor field binding');
+  click('[data-tab]', {'data-tab':'status'});
+  click('[data-act]', {'data-act':'add', 'data-key':'merits'});
+  bind('merits.0.name', 'Амбидекстр');
+  check(first.merits[0].value === 1, 'Catalog binding through events');
+  click('[data-act]', {'data-act':'del', 'data-key':'merits', 'data-i':'0'});
+  check(first.merits.length === 0, 'Remove list entry');
+  click('[data-tab]', {'data-tab':'dice'});
+  listeners.change({type:'change', target:{id:'diceCount', value:'9'}});
+  click('[data-act]', {'data-act':'roll-dice'});
+  check((node('#view').innerHTML.match(/class="die(?: |")/g) || []).length === 9, 'Dice count change through events');
+
+  click('[data-act]', {'data-act':'dup'});
+  var duplicate = t.getChar();
+  check(first.id !== duplicate.id && duplicate.profile.name === 'Проверка (копия)', 'Duplicate character');
+  click('[data-act]', {'data-act':'save'});
+  check(exported && JSON.parse(exported.content).character.id === duplicate.id, 'Export via Android bridge');
+  var input = node('#fileJson');
+  input.files = [{text:exported.content}];
+  input.listeners.change.call(input);
+  var imported = t.getChar();
+  check(imported.id !== duplicate.id && imported.profile.name === duplicate.profile.name, 'Import via file input');
+  t.loadSession();
+  check(t.getChar().id === imported.id, 'Restore active character from localStorage');
+  click('[data-act]', {'data-act':'open-char', 'data-id':first.id});
+  check(t.getChar().id === first.id, 'Switch saved character');
+  click('[data-act]', {'data-act':'ask-del-char', 'data-id':duplicate.id});
+  click('[data-act]', {'data-act':'modal-ok'});
+  check(t.charIds().indexOf(duplicate.id) === -1 && t.getChar().id === first.id, 'Delete confirmation across modules');
+
+  return { tabs: tabs.length, wikiPages: pages, eventFlows: 'passed', result: 'passed' };
 }
 
 if (typeof module !== 'undefined' && require.main === module) {
   var fs = require('node:fs'), path = require('node:path');
   var root = path.join(__dirname, '../app/src/main/assets/www');
-  console.log(runSmoke(fs.readFileSync(path.join(root, 'data.js'), 'utf8'),
-    fs.readFileSync(path.join(root, 'app.js'), 'utf8')));
+  var html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  var scripts = Array.from(html.matchAll(/<script\s+src="([^"]+)"\s*><\/script>/g), function (match) {
+    var file = match[1];
+    if (!/^(?:modules\/)?[a-z-]+\.js$/.test(file)) throw new Error('Unexpected non-local script: ' + file);
+    return { path: file, source: fs.readFileSync(path.join(root, file), 'utf8') };
+  });
+  console.log(runSmoke(scripts));
 }
 if (typeof module !== 'undefined') module.exports = runSmoke;

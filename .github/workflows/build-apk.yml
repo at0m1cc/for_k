@@ -26,8 +26,7 @@ jobs:
 
       - name: Check JavaScript and run regression tests
         run: |
-          node --check app/src/main/assets/www/data.js
-          node --check app/src/main/assets/www/app.js
+          find app/src/main/assets/www -name '*.js' -type f -print0 | xargs -0 -n1 node --check
           node tests/smoke.js
 
       - name: Build debug APK
