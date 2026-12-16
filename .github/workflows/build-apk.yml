@@ -20,6 +20,16 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Check JavaScript and run regression tests
+        run: |
+          node --check app/src/main/assets/www/data.js
+          node --check app/src/main/assets/www/app.js
+          node tests/smoke.js
+
       - name: Build debug APK
         run: |
           chmod +x gradlew
