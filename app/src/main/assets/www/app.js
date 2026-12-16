@@ -15,6 +15,24 @@
   function uid() { return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4); }
   function num(v, d) { v = Number(v); return isFinite(v) ? v : (d || 0); }
   function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+  function record(o) { return o && typeof o === 'object' && !Array.isArray(o); }
+  function integer(v, fallback, min, max) {
+    return clamp(Math.floor(num(v, fallback)), min, max);
+  }
+  function safeImage(v) {
+    return typeof v === 'string' && /^data:image\/(?:jpeg|png|gif|webp);base64,[A-Za-z0-9+/=\s]+$/i.test(v) ? v : null;
+  }
+  function catalogCost(key, item) {
+    var costs = key === 'merits' ? D.MERIT_COSTS : D.FLAW_COSTS;
+    return own(costs, item.name) ? costs[item.name] : integer(item.value, 0, 0, 7);
+  }
+  function charIds() {
+    var ids = LS.get('vtm.ids', []);
+    return Array.isArray(ids) ? ids.filter(function (id, i) {
+      return typeof id === 'string' && ids.indexOf(id) === i;
+    }) : [];
+  }
   function getp(o, p) {
     return p.split('.').reduce(function (a, k) { return a == null ? undefined : a[k]; }, o);
   }
@@ -44,6 +62,8 @@
   var saveTimer = null;
   var pendingOk = null;
   var wikiPage = null;
+  var previousTab = 'profile';
+  var wikiHistory = [];
   var diceCount = 5;
   var diceResults = [];
 
@@ -94,31 +114,80 @@
   }
 
   function normalize(src) {
-    src = (src && typeof src === 'object') ? src : {};
+    src = record(src) ? src : {};
     var c = newChar();
-    var nested = { profile: 1, attrs: 1, abil: 1, virtues: 1, freebies: 1 };
-    Object.keys(src).forEach(function (k) {
-      if (!nested[k] && LIST_KEYS.indexOf(k) < 0 && k !== 'health') c[k] = src[k];
+    // Import only known fields; never copy arbitrary keys or object prototypes.
+    Object.keys(c).forEach(function (k) {
+      if (!own(src, k)) return;
+      if (typeof c[k] === 'string' && typeof src[k] === 'string') c[k] = src[k];
+      if (typeof c[k] === 'number') c[k] = num(src[k], c[k]);
     });
-    ['profile', 'attrs', 'abil', 'virtues', 'freebies'].forEach(function (k) {
-      if (src[k] && typeof src[k] === 'object') Object.assign(c[k], src[k]);
+    ['profile', 'attrs', 'abil', 'virtues'].forEach(function (k) {
+      if (!record(src[k])) return;
+      Object.keys(c[k]).forEach(function (field) {
+        if (!own(src[k], field)) return;
+        if (typeof c[k][field] === 'string') {
+          if (typeof src[k][field] === 'string') c[k][field] = src[k][field];
+        } else {
+          c[k][field] = integer(src[k][field], c[k][field], k === 'abil' ? 0 : 1, 10);
+        }
+      });
     });
     LIST_KEYS.forEach(function (k) {
-      c[k] = Array.isArray(src[k]) ? src[k].map(function (it) {
-        it = it || {};
-        return { id: it.id || uid(), name: String(it.name == null ? '' : it.name), value: num(it.value, 0) };
+      var ids = Object.create(null);
+      c[k] = Array.isArray(src[k]) ? src[k].filter(record).map(function (it) {
+        var id = typeof it.id === 'string' && /^[a-zA-Z0-9_-]+$/.test(it.id) && !own(ids, it.id) ? it.id : uid();
+        ids[id] = true;
+        var item = { id: id, name: typeof it.name === 'string' ? it.name : '', value: integer(it.value, 0, 0, 10) };
+        if (k === 'merits' || k === 'flaws') item.value = catalogCost(k, item);
+        return item;
       }) : [];
     });
     if (Array.isArray(src.health) && src.health.length === 7) {
-      c.health = src.health.map(function (x) { return clamp(num(x, 0), 0, 3); });
+      c.health = src.health.map(function (x) { return integer(x, 0, 0, 3); });
     }
-    if (!D.EDITIONS[c.edition]) c.edition = 'vtm';
-    c.maxDots = clamp(num(c.maxDots, 5), 5, 10);
-    Object.keys(c.attrs).forEach(function (k) { c.attrs[k] = clamp(num(c.attrs[k], 1), 1, 10); });
-    Object.keys(c.abil).forEach(function (k) { c.abil[k] = clamp(num(c.abil[k], 0), 0, 10); });
-    Object.keys(c.virtues).forEach(function (k) { c.virtues[k] = clamp(num(c.virtues[k], 1), 1, 10); });
-    ['path', 'willpower', 'willpowerTemp', 'bloodMax', 'blood', 'perTurn', 'xpTotal', 'xpSpent'].forEach(function (k) { c[k] = num(c[k], 0); });
-    c.id = c.id || uid();
+    if (!own(D.EDITIONS, c.edition)) c.edition = 'vtm';
+    c.v = 1;
+    c.maxDots = integer(c.maxDots, 5, 5, 10);
+    c.path = integer(c.path, 0, 0, 10);
+    c.willpower = integer(c.willpower, 0, 0, 10);
+    c.willpowerTemp = integer(c.willpowerTemp, 0, 0, c.willpower);
+    c.bloodMax = integer(c.bloodMax, 10, 0, 50);
+    c.perTurn = integer(c.perTurn, 1, 0, 50);
+    if (D.EDITIONS[c.edition].vamp) {
+      var bloodStats = generationBlood(c.profile.generation);
+      c.bloodMax = bloodStats[0];
+      c.perTurn = bloodStats[1];
+    }
+    c.blood = integer(c.blood, 0, 0, c.bloodMax);
+    c.xpTotal = integer(c.xpTotal, 0, 0, Number.MAX_SAFE_INTEGER);
+    c.xpSpent = integer(c.xpSpent, 0, 0, Number.MAX_SAFE_INTEGER);
+    c.image = safeImage(src.image);
+    if (!/^[a-zA-Z0-9_-]+$/.test(c.id)) c.id = uid();
+
+    if (record(src.freebies)) {
+      c.freebies.total = integer(src.freebies.total, 15, 0, Number.MAX_SAFE_INTEGER);
+      var snap = src.freebies.snap;
+      if (src.freebies.active === true && record(snap) && record(snap.attrs) &&
+          record(snap.abil) && record(snap.virtues) && record(snap.lists)) {
+        var clean = { attrs: {}, abil: {}, virtues: {}, path: integer(snap.path, 0, 0, 10),
+          willpower: integer(snap.willpower, 0, 0, 10), lists: {} };
+        ['attrs', 'abil', 'virtues'].forEach(function (k) {
+          Object.keys(c[k]).forEach(function (field) {
+            clean[k][field] = integer(snap[k][field], c[k][field], k === 'abil' ? 0 : 1, 10);
+          });
+        });
+        ['disciplines', 'backgrounds'].forEach(function (k) {
+          clean.lists[k] = Object.create(null);
+          if (!record(snap.lists[k])) return;
+          Object.keys(snap.lists[k]).forEach(function (id) {
+            clean.lists[k][id] = integer(snap.lists[k][id], 0, 0, 10);
+          });
+        });
+        c.freebies.active = true;
+        c.freebies.snap = clean;
+      }
+    }
     return c;
   }
 
@@ -128,10 +197,11 @@
   function persist() {
     if (!ch) return;
     clearTimeout(saveTimer);
-    LS.set('vtm.c.' + ch.id, ch);
-    var ids = LS.get('vtm.ids', []);
-    if (ids.indexOf(ch.id) < 0) { ids.push(ch.id); LS.set('vtm.ids', ids); }
-    LS.set('vtm.cur', ch.id);
+    saveTimer = null;
+    if (!LS.set('vtm.c.' + ch.id, ch)) return false;
+    var ids = charIds();
+    if (ids.indexOf(ch.id) < 0) { ids.push(ch.id); if (!LS.set('vtm.ids', ids)) return false; }
+    return LS.set('vtm.cur', ch.id);
   }
   function saveSoon() {
     clearTimeout(saveTimer);
@@ -365,7 +435,7 @@
         '<div class="trow"><span class="tl">Достоинства · расход</span><b>−' + freeInfo.merits + '</b></div>' +
         '<div class="trow"><span class="tl">Недостатки · начисление</span><b>+' + freeInfo.flaws + '</b></div>' +
         (freeInfo.flawsRaw > 7 ? '<p class="neg">Недостатки дают максимум 7 свободных очков. Лишние ' + (freeInfo.flawsRaw - 7) + ' не учитываются.</p>' : '') +
-        '<p class="legend">Стоимость задаётся вручную у каждой записи. Изменение стоимости сразу меняет остаток свободных очков.</p></section>';
+        '<p class="legend">Стоимость записей из каталога подставляется автоматически; для своих записей задаётся вручную.</p></section>';
     }
 
     h += '<section class="card"><h2>Изъян</h2>' + areaField('', 'flaw', 3) + '</section>';
@@ -411,7 +481,7 @@
     h += '<section class="card"><h2>Союзники и контакты</h2>' + areaField('', 'allies', 5) + '</section>';
     h += '<section class="card"><h2>Имущество и снаряжение</h2>' + areaField('', 'gear', 5) + '</section>';
     h += '<section class="card"><h2>Описание внешности</h2>' +
-      (ch.image ? '<img class="portrait" alt="Портрет" src="' + ch.image + '">' : '') +
+      (ch.image ? '<img class="portrait" alt="Портрет" src="' + esc(ch.image) + '">' : '') +
       areaField('', 'appearanceText', 4) +
       '<button type="button" class="btn" data-act="pick-img">Загрузить изображение персонажа</button>' +
       (ch.image ? '<button type="button" class="btn danger" data-act="del-img">Убрать изображение</button>' : '') +
@@ -454,9 +524,6 @@
       s.lists[k] = {};
       ch[k].forEach(function (it) { s.lists[k][it.id] = it.value; });
     });
-    // Merits and flaws are always part of the freebie budget, even if selected before tracking starts.
-    s.lists.merits = {};
-    s.lists.flaws = {};
     return s;
   }
   function deltaObj(cur, snap) {
@@ -465,12 +532,14 @@
     return n;
   }
   function deltaList(k, snap) {
-    var before = snap.lists[k] || {}, after = {};
-    ch[k].forEach(function (it) { after[it.id] = num(it.value, 0); });
-    var n = 0;
-    Object.keys(before).forEach(function (id) { n += num(after[id], 0) - num(before[id], 0); });
-    ch[k].forEach(function (it) { if (!Object.prototype.hasOwnProperty.call(before, it.id)) n += num(it.value, 0); });
-    return n;
+    var before = snap.lists[k] || {};
+    // Baseline dots cannot be refunded as freebie points.
+    return ch[k].reduce(function (n, item) {
+      return n + Math.max(0, num(item.value, 0) - (own(before, item.id) ? num(before[item.id], 0) : 0));
+    }, 0);
+  }
+  function costList(k) {
+    return ch[k].reduce(function (n, item) { return n + catalogCost(k, item); }, 0);
   }
   function freebieInfo() {
     var f = ch.freebies;
@@ -486,8 +555,8 @@
       ['Сила воли', Math.max(0, ch.willpower - s.willpower), C.will]
     ];
     var cost = rows.reduce(function (acc, r) { return acc + r[1] * r[2]; }, 0);
-    var merits = deltaList('merits', s);
-    var flawsRaw = deltaList('flaws', s);
+    var merits = costList('merits');
+    var flawsRaw = costList('flaws');
     var flaws = Math.min(7, flawsRaw);
     return { rows: rows, merits: merits, flaws: flaws, flawsRaw: flawsRaw, spent: cost + merits - flaws };
   }
@@ -503,7 +572,7 @@
       chk(c.vir === 7, '7 точек в добродетелях<small>факт ' + c.vir + '</small>') +
       chk(ch.path === c.humanity, 'Человечность = Совесть + Самоконтроль<small>факт ' + ch.path + ' = ' + c.humanity + '</small>', ch.path === c.humanity ? '' : fixBtn('path')) +
       chk(ch.willpower === c.courage, 'Сила воли = Смелость<small>факт ' + ch.willpower + ' = ' + c.courage + '</small>', ch.willpower === c.courage ? '' : fixBtn('will')) +
-      chk(ch.bloodMax >= 1 && ch.bloodMax <= 10, 'Запас крови = бросок d10<small>факт ' + ch.bloodMax + '</small>', fixBtn('blood', '🎲 d10')) +
+      chk(ch.blood >= 1 && ch.blood <= Math.min(10, ch.bloodMax), 'Начальный запас крови = бросок d10<small>факт ' + ch.blood + '/' + ch.bloodMax + '</small>', fixBtn('blood', '🎲 d10')) +
       '</section>';
 
     var f = ch.freebies;
@@ -529,13 +598,13 @@
   }
 
 
-  function wikiButton(category, name, subtitle) {
+  function wikiButton(category, name, subtitle, label) {
     return '<button type="button" class="wiki-link" data-wiki-open="' + esc(category) + '" data-wiki-name="' + esc(name) + '">' +
-      '<span><b>' + esc(name) + '</b>' + (subtitle ? '<small>' + esc(subtitle) + '</small>' : '') + '</span><span class="wiki-arrow">›</span></button>';
+      '<span><b>' + esc(label || name) + '</b>' + (subtitle ? '<small>' + esc(subtitle) + '</small>' : '') + '</span><span class="wiki-arrow">›</span></button>';
   }
   function wikiGroup(title, category, items, subtitleFn) {
     var h = '<details class="card wiki-section"><summary class="wiki-section-summary"><span>' + esc(title) + '</span><span class="wiki-section-count">' + items.length + '</span></summary><div class="wiki-section-content">';
-    items.forEach(function (item) { h += wikiButton(category, item[0], subtitleFn ? subtitleFn(item) : item[1]); });
+    items.forEach(function (item) { h += wikiButton(category, item[0], subtitleFn ? subtitleFn(item) : item[1], category === 'path' ? item[0].split('|')[1] : item[0]); });
     return h + '</div></details>';
   }
   function wikiPathOnePage(disc, pathName) {
@@ -596,8 +665,8 @@
         return wikiPathOnePage(selectedPath[1], selectedPath[2]);
       }
       item = D.WIKI.disciplines.filter(function (x) { return x[0] === name; })[0];
-      h += '<h2>' + esc(name) + '</h2><p class="wiki-lead">' + esc(item ? item[1] : 'Дисциплина из списка V20.') + '</p>';
       if (name === 'Тауматургия' || name === 'Некромантия') {
+        h += '<h2>' + esc(name) + '</h2><p class="wiki-lead">' + esc(item ? item[1] : 'Дисциплина из списка V20.') + '</p>';
         var paths = name === 'Тауматургия' ? D.THAUMATURGY_PATHS : D.NECROMANCY_PATHS;
         h += '<h3>Пути ' + esc(name) + '</h3><p class="legend">' +
           (name === 'Тауматургия'
@@ -706,7 +775,7 @@
       var group = groups.filter(function (g) { return g.items.indexOf(name) >= 0; })[0];
       h += '<h2>' + esc(name) + '</h2><p class="legend">' + (group ? esc(group.title) : 'Дополнительная особенность персонажа') + '</p>' +
         '<p class="wiki-lead">' + esc(details[name] || 'Описание этого элемента ещё не перенесено из книги. Запись сохранена как самостоятельная пользовательская опция.') + '</p>';
-      if (costs[name]) h += '<p>Стоимость по каталогу: ' + costs[name] + ' свободн. пункт(а). Стоимость не подставляется в лист автоматически — игрок вводит её вручную.</p>';
+      if (own(costs, name)) h += '<p>Стоимость по каталогу: ' + costs[name] + ' свободн. пункт(а). При выборе в листе стоимость подставляется автоматически.</p>';
       else h += '<p>Стоимость требует проверки по конкретному варианту или условию правила; автоматическое значение не назначается.</p>';
     } else if (category === 'rituals') {
       h += '<h2>' + esc(name) + '</h2><p class="wiki-lead">Ритуалы кровавого чародейства — отдельные формулы с собственным уровнем, временем проведения, компонентами и проверкой. Они не являются путями и не открываются автоматически только за счёт точек пути.</p><p>Каталог ритуалов будет добавляться по уровням с условиями, компонентами и эффектами из соответствующих страниц книги.</p>';
@@ -715,7 +784,7 @@
   }
   function tabWiki() {
     if (wikiPage) return wikiDetailPage(wikiPage.category, wikiPage.name);
-    var h = '<section class="card"><h2>Википедия V20</h2><p class="legend">Разделы ниже можно сворачивать и раскрывать. В карточках Дисциплин собраны пять уровней; для каждой силы отдельно указаны условия применения, бросок, сложность, стоимость и длительность, если они подтверждены руководством.</p></section>';
+    var h = '<section class="card"><h2>Википедия V20</h2><p class="legend">Разделы ниже можно сворачивать и раскрывать. Мощь и Стойкость используют правила V5; остальные разделы основаны на V20. Для каждой силы приводится доступная механика.</p></section>';
     h += wikiGroup('Основные кланы', 'clans', D.WIKI.clans);
     h += wikiGroup('Линии крови и антитрибу', 'bloodlines', D.WIKI.bloodlines);
     h += wikiGroup('Дисциплины', 'disciplines', D.WIKI.disciplines);
@@ -778,6 +847,8 @@
     window.scrollTo(0, keepScroll === false ? 0 : y);
   }
   function setTab(t) {
+    if (!TABS.some(function (item) { return item[0] === t; })) return;
+    if (t === 'wiki' && tab !== 'wiki') { previousTab = tab; wikiPage = null; wikiHistory = []; }
     tab = t;
     render(false);
   }
@@ -805,7 +876,7 @@
     drawerCloseTimer = setTimeout(function () { drawer.classList.add('hidden'); overlay.classList.add('hidden'); }, 280);
   }
   function renderDrawer() {
-    var ids = LS.get('vtm.ids', []);
+    var ids = charIds();
     var h = '<h2>Персонажи</h2>';
     ids.forEach(function (id) {
       var c = id === ch.id ? ch : LS.get('vtm.c.' + id, null);
@@ -843,7 +914,7 @@
     render(false);
   }
   function deleteChar(id) {
-    var ids = LS.get('vtm.ids', []).filter(function (x) { return x !== id; });
+    var ids = charIds().filter(function (x) { return x !== id; });
     LS.set('vtm.ids', ids);
     LS.del('vtm.c.' + id);
     if (ch.id === id) {
@@ -896,6 +967,7 @@
       img.onerror = function () { toast('Не удалось открыть изображение'); };
       img.src = fr.result;
     };
+    fr.onerror = function () { toast('Не удалось прочитать изображение'); };
     fr.readAsDataURL(file);
   }
 
@@ -977,7 +1049,7 @@
         break;
       case 'freebie-start':
         ch.freebies.active = true;
-        if (!num(ch.freebies.total, 0)) ch.freebies.total = 15;
+        ch.freebies.total = integer(ch.freebies.total, 15, 0, Number.MAX_SAFE_INTEGER);
         ch.freebies.snap = takeSnap();
         saveSoon(); render();
         break;
@@ -1030,14 +1102,15 @@
 
   function rollBlood() {
     var v = 1 + Math.floor(Math.random() * 10);
-    ch.bloodMax = v;
-    ch.blood = v;
+    if (edition().vamp) syncGenerationBlood();
+    else ch.bloodMax = v;
+    ch.blood = Math.min(v, ch.bloodMax);
     toast('Бросок d10: ' + v);
   }
 
   function afterBind(path) {
     if (path === 'profile.name' || path === 'profile.clan' || path === 'profile.generation' || path === 'edition') updateHeader();
-    if (path === 'profile.generation' || path === 'edition') { syncGenerationBlood(); saveSoon(); render(); }
+    if (path === 'profile.generation' || path === 'edition') syncGenerationBlood();
     if (path === 'xpTotal' || path === 'xpSpent') {
       var left = ch.xpTotal - ch.xpSpent;
       var el = $('#xpLeft');
@@ -1057,7 +1130,7 @@
     if (!path) return;
     var v = el.value;
     if (el.getAttribute('data-num')) {
-      v = num(String(v).replace(',', '.'), 0);
+      v = integer(String(v).replace(',', '.'), 0, path === 'maxDots' ? 5 : 0, path === 'maxDots' ? 10 : Number.MAX_SAFE_INTEGER);
     }
     setp(ch, path, v);
     // Choosing a catalog merit/flaw assigns its printed point value automatically.
@@ -1076,15 +1149,15 @@
     }
     saveSoon();
     afterBind(path);
-    if ((el.getAttribute('data-rerender') || meritMatch || flawMatch) && e.type === 'change') render();
+    if ((el.getAttribute('data-rerender') || path === 'profile.generation' || meritMatch || flawMatch) && e.type === 'change') render();
   }
 
   document.addEventListener('click', function (e) {
     var t = e.target;
     if (!t || !t.closest) return;
     var wikiOpen = t.closest('[data-wiki-open]');
-    if (wikiOpen) { wikiPage = { category: wikiOpen.getAttribute('data-wiki-open'), name: wikiOpen.getAttribute('data-wiki-name') }; render(false); return; }
-    if (t.closest('[data-wiki-back]')) { wikiPage = null; render(false); return; }
+    if (wikiOpen) { wikiHistory.push(wikiPage); wikiPage = { category: wikiOpen.getAttribute('data-wiki-open'), name: wikiOpen.getAttribute('data-wiki-name') }; render(false); return; }
+    if (t.closest('[data-wiki-back]')) { wikiPage = wikiHistory.length ? wikiHistory.pop() : null; render(false); return; }
     var pip = t.closest('.pip');
     if (pip) { onPip(pip); return; }
     var tb = t.closest('[data-tab]');
@@ -1138,13 +1211,18 @@
         toast('Не удалось прочитать файл');
       }
     };
+    fr.onerror = function () { toast('Не удалось прочитать файл'); };
     fr.readAsText(f);
   });
   $('#fileImg').addEventListener('change', function () {
     var f = this.files && this.files[0];
     this.value = '';
     if (!f) return;
-    readImage(f, 700, function (data) { ch.image = data; persist(); render(); });
+    var target = ch.id;
+    readImage(f, 700, function (data) {
+      if (ch.id !== target) { toast('Персонаж сменился; изображение не применено'); return; }
+      ch.image = data; persist(); render();
+    });
   });
   $('#fileBg').addEventListener('change', function () {
     var f = this.files && this.files[0];
@@ -1156,8 +1234,12 @@
   // Кнопка «Назад» в Android: true — событие обработано
   window.__back = function () {
     if (!$('#modal').classList.contains('hidden')) { closeModal(); return true; }
-    if (wikiPage) { wikiPage = null; render(false); return true; }
     if (menuOpen()) { closeMenu(); return true; }
+    if (tab === 'wiki') {
+      if (wikiPage) { wikiPage = wikiHistory.length ? wikiHistory.pop() : null; render(false); }
+      else setTab(previousTab);
+      return true;
+    }
     return false;
   };
   window.addEventListener('pagehide', persist);
@@ -1168,8 +1250,8 @@
    * ------------------------------------------------------------- */
   function init() {
     var s = LS.get('vtm.settings', {});
-    settings = Object.assign({ bgColor: '#0b0b0d', bgImage: null }, s || {});
-    var ids = LS.get('vtm.ids', []);
+    settings = { bgColor: record(s) && /^#[0-9a-f]{6}$/i.test(s.bgColor) ? s.bgColor : '#0b0b0d', bgImage: record(s) ? safeImage(s.bgImage) : null };
+    var ids = charIds();
     var cur = LS.get('vtm.cur', null);
     var c = null;
     if (cur && ids.indexOf(cur) >= 0) c = LS.get('vtm.c.' + cur, null);
@@ -1188,4 +1270,5 @@
   }
 
   init();
+  window.VTM_READY = true;
 })();
