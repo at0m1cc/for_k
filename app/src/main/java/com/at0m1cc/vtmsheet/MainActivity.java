@@ -53,6 +53,8 @@ public class MainActivity extends Activity {
         s.setDomStorageEnabled(true);   // localStorage — тут хранятся листы персонажей
         s.setAllowFileAccess(true);     // нужно для file:///android_asset
         s.setAllowContentAccess(false);
+        s.setAllowFileAccessFromFileURLs(false);
+        s.setAllowUniversalAccessFromFileURLs(false);
         s.setSupportZoom(false);
         s.setBuiltInZoomControls(false);
 
@@ -62,13 +64,21 @@ public class MainActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
+                // Не допускаем произвольные локальные страницы к JavaScript-мосту.
                 if ("file".equals(uri.getScheme())) {
-                    return false;
+                    return !"/android_asset/www/index.html".equals(uri.getPath())
+                            || (uri.getHost() != null && !uri.getHost().isEmpty());
                 }
-                try {
-                    startActivity(new Intent(Intent.ACTION_VIEW, uri));
-                } catch (ActivityNotFoundException ignored) {
-                    // нет приложения для ссылки — ничего не делаем
+                if (!request.isForMainFrame()) {
+                    return true;
+                }
+                String scheme = uri.getScheme();
+                if ("https".equals(scheme) || "http".equals(scheme)) {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                    } catch (ActivityNotFoundException ignored) {
+                        // Нет браузера для ссылки.
+                    }
                 }
                 return true;
             }
@@ -85,9 +95,10 @@ public class MainActivity extends Activity {
                 try {
                     startActivityForResult(params.createIntent(), REQ_FILE_CHOOSER);
                 } catch (ActivityNotFoundException e) {
+                    filePathCallback.onReceiveValue(null);
                     filePathCallback = null;
                     Toast.makeText(MainActivity.this, "Не найдено приложение для выбора файла", Toast.LENGTH_LONG).show();
-                    return false;
+                    return true;
                 }
                 return true;
             }
@@ -169,7 +180,12 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (filePathCallback != null) {
+            filePathCallback.onReceiveValue(null);
+            filePathCallback = null;
+        }
         if (webView != null) {
+            webView.removeJavascriptInterface("Android");
             webView.destroy();
         }
         super.onDestroy();
