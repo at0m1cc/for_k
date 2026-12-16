@@ -521,7 +521,7 @@
   function takeSnap() {
     var s = { attrs: Object.assign({}, ch.attrs), abil: Object.assign({}, ch.abil), virtues: Object.assign({}, ch.virtues), path: ch.path, willpower: ch.willpower, lists: {} };
     ['disciplines', 'backgrounds'].forEach(function (k) {
-      s.lists[k] = {};
+      s.lists[k] = Object.create(null);
       ch[k].forEach(function (it) { s.lists[k][it.id] = it.value; });
     });
     return s;
@@ -598,6 +598,22 @@
   }
 
 
+  function openWikiPage(category, name) {
+    var sections = Array.from(document.querySelectorAll('#view details.wiki-section'));
+    wikiHistory.push({ page: wikiPage, y: window.pageYOffset, expanded: sections.map(function (el) { return el.open; }) });
+    wikiPage = { category: category, name: name };
+    render(false);
+  }
+  function backWiki() {
+    var previous = wikiHistory.pop();
+    wikiPage = previous ? previous.page : null;
+    render(false);
+    if (!previous) return;
+    Array.from(document.querySelectorAll('#view details.wiki-section')).forEach(function (el, i) {
+      el.open = Boolean(previous.expanded[i]);
+    });
+    window.scrollTo(0, previous.y);
+  }
   function wikiButton(category, name, subtitle, label) {
     return '<button type="button" class="wiki-link" data-wiki-open="' + esc(category) + '" data-wiki-name="' + esc(name) + '">' +
       '<span><b>' + esc(label || name) + '</b>' + (subtitle ? '<small>' + esc(subtitle) + '</small>' : '') + '</span><span class="wiki-arrow">›</span></button>';
@@ -620,7 +636,7 @@
 
   function wikiDetailPage(category, name) {
     var h = '<section class="card wiki-detail"><button type="button" class="wiki-back" data-wiki-back>← К разделам Вики</button>';
-    var item, title = name, body = '';
+    var item;
     if (category === 'rules') {
       h += '<h2>' + esc(name) + '</h2>';
       if (name === 'Свободные очки') {
@@ -673,7 +689,7 @@
             ? 'Тауматург выбирает основной путь; его развитие связано с уровнем Дисциплины. Дополнительные пути приобретаются отдельно по правилам вторичных путей. Ритуалы вынесены в отдельный подраздел.'
             : 'Путь Склепа обычно изучается первым. Для второго пути требуется 3-й уровень основного пути, для третьего — 5-й. Вторичные пути приобретаются отдельно за опыт.') +
           '</p>';
-        paths.forEach(function (p) { h += wikiButton('path', name + '|' + p.name, p.name + ' · стр. ' + p.page); });
+        paths.forEach(function (p) { h += wikiButton('path', name + '|' + p.name, 'стр. ' + p.page, p.name); });
         if (name === 'Тауматургия') h += wikiButton('rituals', 'Тауматургические ритуалы', 'Уровни ритуалов 1–5 · стр. 228–240');
         else h += wikiButton('rituals', 'Некромантические ритуалы', 'Ритуалы · стр. 184–192');
       } else {
@@ -784,7 +800,7 @@
   }
   function tabWiki() {
     if (wikiPage) return wikiDetailPage(wikiPage.category, wikiPage.name);
-    var h = '<section class="card"><h2>Википедия V20</h2><p class="legend">Разделы ниже можно сворачивать и раскрывать. Мощь и Стойкость используют правила V5; остальные разделы основаны на V20. Для каждой силы приводится доступная механика.</p></section>';
+    var h = '<section class="card"><button type="button" class="wiki-back" data-act="wiki-exit">← К листу персонажа</button><h2>Википедия V20</h2><p class="legend">Разделы ниже можно сворачивать и раскрывать. Мощь и Стойкость используют правила V5; остальные разделы основаны на V20. Для каждой силы приводится доступная механика.</p></section>';
     h += wikiGroup('Основные кланы', 'clans', D.WIKI.clans);
     h += wikiGroup('Линии крови и антитрибу', 'bloodlines', D.WIKI.bloodlines);
     h += wikiGroup('Дисциплины', 'disciplines', D.WIKI.disciplines);
@@ -904,7 +920,7 @@
   }
 
   function openChar(id) {
-    persist();
+    if (!persist()) return;
     var c = LS.get('vtm.c.' + id, null);
     if (!c) { toast('Персонаж не найден'); return; }
     ch = normalize(c);
@@ -915,7 +931,7 @@
   }
   function deleteChar(id) {
     var ids = charIds().filter(function (x) { return x !== id; });
-    LS.set('vtm.ids', ids);
+    if (!LS.set('vtm.ids', ids)) return;
     LS.del('vtm.c.' + id);
     if (ch.id === id) {
       if (ids.length) {
@@ -1063,18 +1079,19 @@
 
       /* меню */
       case 'wiki': closeMenu(); setTab('wiki'); break;
+      case 'wiki-exit': setTab(previousTab); break;
       case 'open-char': openChar(el.getAttribute('data-id')); break;
       case 'ask-del-char':
         var id = el.getAttribute('data-id');
         askConfirm('Удалить этого персонажа? Это действие нельзя отменить.', 'Удалить', function () { deleteChar(id); });
         break;
       case 'new':
-        persist();
+        if (!persist()) break;
         ch = newChar(); persist(); tab = 'profile';
         closeMenu(); render(false);
         break;
       case 'dup':
-        persist();
+        if (!persist()) break;
         var copy = JSON.parse(JSON.stringify(ch));
         copy.id = uid();
         copy.profile.name = (copy.profile.name || 'Персонаж') + ' (копия)';
@@ -1131,6 +1148,7 @@
     var v = el.value;
     if (el.getAttribute('data-num')) {
       v = integer(String(v).replace(',', '.'), 0, path === 'maxDots' ? 5 : 0, path === 'maxDots' ? 10 : Number.MAX_SAFE_INTEGER);
+      if (e.type === 'change' && el.value !== '') el.value = String(v);
     }
     setp(ch, path, v);
     // Choosing a catalog merit/flaw assigns its printed point value automatically.
@@ -1156,8 +1174,8 @@
     var t = e.target;
     if (!t || !t.closest) return;
     var wikiOpen = t.closest('[data-wiki-open]');
-    if (wikiOpen) { wikiHistory.push(wikiPage); wikiPage = { category: wikiOpen.getAttribute('data-wiki-open'), name: wikiOpen.getAttribute('data-wiki-name') }; render(false); return; }
-    if (t.closest('[data-wiki-back]')) { wikiPage = wikiHistory.length ? wikiHistory.pop() : null; render(false); return; }
+    if (wikiOpen) { openWikiPage(wikiOpen.getAttribute('data-wiki-open'), wikiOpen.getAttribute('data-wiki-name')); return; }
+    if (t.closest('[data-wiki-back]')) { backWiki(); return; }
     var pip = t.closest('.pip');
     if (pip) { onPip(pip); return; }
     var tb = t.closest('[data-tab]');
@@ -1201,7 +1219,7 @@
         var o = JSON.parse(fr.result);
         var src = (o && o.character) ? o.character : o;
         if (!src || typeof src !== 'object' || (!src.profile && !src.attrs)) throw new Error('bad');
-        persist();
+        if (!persist()) return;
         var c = normalize(src);
         c.id = uid();
         ch = c; persist(); tab = 'profile';
@@ -1236,10 +1254,11 @@
     if (!$('#modal').classList.contains('hidden')) { closeModal(); return true; }
     if (menuOpen()) { closeMenu(); return true; }
     if (tab === 'wiki') {
-      if (wikiPage) { wikiPage = wikiHistory.length ? wikiHistory.pop() : null; render(false); }
+      if (wikiPage) backWiki();
       else setTab(previousTab);
       return true;
     }
+    if (!persist()) return true;
     return false;
   };
   window.addEventListener('pagehide', persist);
@@ -1255,7 +1274,10 @@
     var cur = LS.get('vtm.cur', null);
     var c = null;
     if (cur && ids.indexOf(cur) >= 0) c = LS.get('vtm.c.' + cur, null);
-    if (!c && ids.length) c = LS.get('vtm.c.' + ids[0], null);
+    if (!record(c)) {
+      c = null;
+      ids.some(function (id) { var saved = LS.get('vtm.c.' + id, null); if (!record(saved)) return false; c = saved; return true; });
+    }
     ch = c ? normalize(c) : newChar();
     if (!c) persist();
 
