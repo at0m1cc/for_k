@@ -63,6 +63,10 @@ function runSmoke(scripts) {
     }
   });
   var data = win.VTM_DATA;
+  var bar = node('#tabbar').innerHTML;
+  check((bar.match(/<svg /g) || []).length === 7, 'Seven local SVG navigation icons');
+  check((bar.match(/data-tab=/g) || []).length === 7 && !bar.includes('data-tab="wiki"'), 'Bottom navigation keeps seven tabs and excludes Wiki');
+  check(bar.includes('stroke="currentColor"') && bar.includes('aria-hidden="true"'), 'Themeable accessible SVG icons');
   check(win.VTM_READY === true, 'Fresh startup');
   var t = win.test, c = t.newChar();
   c.profile.generation = '8-е';

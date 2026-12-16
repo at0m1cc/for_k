@@ -228,7 +228,24 @@ select { appearance: none; -webkit-appearance: none;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
   padding: 0;
 }
-.tabbar button .ic { font-size: 20px; line-height: 1; }
+.tabbar button .ic {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 28px;
+  color: #b6aeb5;
+  border-radius: 8px;
+  transition: color .18s ease, background .18s ease;
+}
+.tabbar button .ic svg { width: 23px; height: 23px; display: block; }
+.tabbar button.act .ic {
+  color: var(--acc2);
+  background: rgba(179,18,43,.12);
+  box-shadow: inset 0 0 0 1px rgba(224,52,79,.16);
+}
+@media (prefers-reduced-motion: reduce) {
+  .tabbar button .ic { transition: none; }
+}
 .tabbar button.act { color: var(--acc2); }
 .kb .tabbar { display: none; }
 .kb main { padding-bottom: 24px; }
