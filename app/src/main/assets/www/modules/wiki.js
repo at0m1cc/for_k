@@ -62,8 +62,25 @@
               '<section class="wiki-clan-section"><h3>Создание персонажа</h3><p>' + esc(profile.creation || 'Особенности создания персонажа уточняются по тексту клана.') + '</p></section>' +
               '<p class="legend">Профиль основан на описании клана в основном руководстве V20. Для линий крови и антитрибу смотри отдельный раздел.</p>';
           } else {
-            h += '<h2>' + esc(item[0]) + '</h2><p class="wiki-lead">' + esc(item[1]) + '</p>' +
-              '<p>Это отдельная линия крови или вариант клана, описанный в главе «Линии крови». Её применимость в хронике и доступность персонажу согласуются с Рассказчиком.</p>';
+            var bloodline = D.BLOODLINE_PROFILE[name];
+            if (bloodline) {
+              var disciplines = bloodline.disciplines.map(function (entry) {
+                var choices = entry.split('|');
+                if (choices.length === 1) return wikiButton('disciplines', entry, 'Клановая Дисциплина');
+                return '<div class="legend">Одна из следующих Дисциплин:</div>' + choices.map(function (choice) { return wikiButton('disciplines', choice, 'Вариант клановой Дисциплины'); }).join('');
+              }).join('');
+              if (name === 'Дети Осириса') disciplines += '<p class="legend">Дополнительно — три Дисциплины исходного клана.</p>';
+              if (!disciplines) disciplines = '<p>Нет фиксированного кланового набора. Выбор согласуется с Рассказчиком.</p>';
+              h += '<div class="wiki-clan-hero"><span>Линия / направление · V20</span><h2>' + esc(name) + '</h2><p>' + esc(bloodline.lore) + '</p></div>' +
+                '<div class="wiki-clan-meta"><div><small>Прозвище</small><b>' + esc(bloodline.nickname) + '</b></div><div><small>Фракция</small><b>' + esc(bloodline.faction) + '</b></div></div>' +
+                '<section class="wiki-clan-section"><h3>Происхождение</h3><p>' + esc(bloodline.origin) + '</p></section>' +
+                '<section class="wiki-clan-section"><h3>Клановые Дисциплины</h3><div class="wiki-clan-disciplines">' + disciplines + '</div></section>' +
+                '<section class="wiki-clan-section"><h3>Клановый изъян</h3><p>' + esc(bloodline.flaw) + '</p></section>' +
+                '<section class="wiki-clan-section"><h3>Создание персонажа</h3><p>' + esc(bloodline.creation) + '</p></section>' +
+                '<p class="legend">Источник: «Вампиры: Маскарад. Классические правила», русское издание 2019 г., стр. ' + esc(bloodline.page) + '. Пересказ. Доступность редкой линии и применение её правил согласуются с Рассказчиком.</p>';
+            } else {
+              h += '<h2>' + esc(item[0]) + '</h2><p class="wiki-lead">' + esc(item[1]) + '</p>';
+            }
           }
         }
       } else if (category === 'disciplines') {
