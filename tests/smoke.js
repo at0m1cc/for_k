@@ -5,11 +5,12 @@
  */
 'use strict';
 
-function runSmoke(dataSource, appSource) {
+function runSmoke(scripts) {
   function check(condition, message) {
     if (!condition) throw new Error(message);
   }
-  var data = new Function('window', dataSource + ';return window.VTM_DATA;')({});
+  check(scripts[0].path === 'data.js' && scripts[scripts.length - 1].path === 'app.js', 'Script load order');
+  check(new Set(scripts.map(function (s) { return s.path; })).size === scripts.length, 'Duplicate script tags');
   var nodes = new Map(), storage = new Map(), failWrite = false;
   function node(id) {
     if (!nodes.has(id)) {
@@ -32,19 +33,29 @@ function runSmoke(dataSource, appSource) {
     querySelector: node, querySelectorAll: function () { return []; },
     body: node('body'), addEventListener: function () {}, hidden: false
   };
-  var win = { VTM_DATA: data, addEventListener: function () {}, scrollTo: function () {}, pageYOffset: 0 };
+  var win = { addEventListener: function () {}, scrollTo: function () {}, pageYOffset: 0 };
   var local = {
     getItem: function (k) { return storage.has(k) ? storage.get(k) : null; },
     setItem: function (k, v) { if (failWrite) throw new Error('quota'); storage.set(k, v); },
     removeItem: function (k) { storage.delete(k); }
   };
-  // Expose private functions in the test copy only; the APK has no test hook.
+  // Execute scripts in the same order as index.html. Expose instances only in the test copy.
   var marker = '  init();\n  window.VTM_READY = true;';
-  check(appSource.includes(marker), 'Startup marker changed: update smoke test');
-  var instrumented = appSource.replace(marker,
-    '  init();\n  window.test = {newChar, normalize, takeSnap, freebieInfo, rollBlood, generationBlood, setTab, wikiDetailPage, openWikiPage, backWiki, persist, onAct, setChar:function(c){ch=c}, getChar:function(){return ch}};\n  window.VTM_READY = true;');
-  new Function('window', 'document', 'localStorage', 'setTimeout', 'clearTimeout', instrumented)(
-    win, doc, local, function () { return 1; }, function () {});
+  var hook = '  init();\n  window.test = Object.assign({}, character, rules, shell, wiki, storage, events, {setChar:function(c){session.ch=c}, getChar:function(){return session.ch}});\n  window.VTM_READY = true;';
+  scripts.forEach(function (script) {
+    var source = script.source;
+    if (script.path === 'app.js') {
+      check(source.includes(marker), 'Startup marker changed: update smoke test');
+      source = source.replace(marker, hook);
+    }
+    try {
+      new Function('window', 'document', 'localStorage', 'setTimeout', 'clearTimeout', source)(
+        win, doc, local, function () { return 1; }, function () {});
+    } catch (error) {
+      throw new Error('Failed to execute ' + script.path + ': ' + error.message);
+    }
+  });
+  var data = win.VTM_DATA;
   check(win.VTM_READY === true, 'Fresh startup');
   var t = win.test, c = t.newChar();
   c.profile.generation = '8-е';
@@ -132,7 +143,12 @@ function runSmoke(dataSource, appSource) {
 if (typeof module !== 'undefined' && require.main === module) {
   var fs = require('node:fs'), path = require('node:path');
   var root = path.join(__dirname, '../app/src/main/assets/www');
-  console.log(runSmoke(fs.readFileSync(path.join(root, 'data.js'), 'utf8'),
-    fs.readFileSync(path.join(root, 'app.js'), 'utf8')));
+  var html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+  var scripts = Array.from(html.matchAll(/<script\s+src="([^"]+)"\s*><\/script>/g), function (match) {
+    var file = match[1];
+    if (!/^(?:modules\/)?[a-z-]+\.js$/.test(file)) throw new Error('Unexpected non-local script: ' + file);
+    return { path: file, source: fs.readFileSync(path.join(root, file), 'utf8') };
+  });
+  console.log(runSmoke(scripts));
 }
 if (typeof module !== 'undefined') module.exports = runSmoke;
