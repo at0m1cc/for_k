@@ -12,15 +12,29 @@
     var { normalize, newChar } = character;
     var { toast } = dialogs;
 
+    var TAB_ICONS = {
+      profile: '<path d="M4 20v-1.5c0-3.1 3.6-5.3 8-5.3s8 2.2 8 5.3V20"/><circle cx="12" cy="7.5" r="3.5"/><path d="M7.5 15.1 12 20l4.5-4.9"/>',
+      traits: '<path d="M12 2.5 20.5 7v10L12 21.5 3.5 17V7Z"/><path d="m12 6 5.2 3v6L12 18l-5.2-3V9Z"/><path d="M12 6v12M6.8 9l10.4 6m0-6L6.8 15"/>',
+      adv: '<path d="M12 2.5 20 9l-8 12.5L4 9Z"/><path d="M4 9h16M8 9l4-6.5L16 9l-4 12.5Z"/>',
+      status: '<path d="M12 2.5C10 6.8 5 11 5 15a7 7 0 0 0 14 0c0-4-5-8.2-7-12.5Z"/><path d="M8 15.5h2.5l1.5-3 1.5 5 1-2H16"/>',
+      notes: '<path d="M5 3.5h12a2 2 0 0 1 2 2V20H6a2 2 0 0 1-2-2V4.5a1 1 0 0 1 1-1Z"/><path d="M7 3.5V20m3-12h6m-6 4h6m-6 4h4"/><path d="M19 6h1.5v11H19"/>',
+      create: '<path d="M8 4H5v17h14V4h-3M9 2.5h6v4H9Z"/><path d="m8 13 2.5 2.5L16 10m-8 8h8"/>',
+      dice: '<path d="M7 2.5h10L21.5 7v10L17 21.5H7L2.5 17V7Z"/><path d="m7 9 2-1v8m-2 0h4m2-6.5a1.5 1.5 0 0 1 3 0v5a1.5 1.5 0 0 1-3 0Z"/>'
+    };
+
+    function tabIcon(name) {
+      return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' + TAB_ICONS[name] + '</svg>';
+    }
+
     var TABS = [
-      ['profile', '👤', 'Профиль', tabProfile],
-      ['traits', '💪', 'Свойства', tabTraits],
-      ['adv', '⭐', 'Преимущ.', tabAdv],
-      ['status', '🩸', 'Статус', tabStatus],
-      ['notes', '📝', 'Записи', tabNotes],
-      ['create', '✅', 'Создание', tabCreate],
-      ['dice', '⚄', 'Кости', tabDice],
-      ['wiki', '📚', 'Википедия', tabWiki]
+      ['profile', 'profile', 'Профиль', tabProfile],
+      ['traits', 'traits', 'Свойства', tabTraits],
+      ['adv', 'adv', 'Преимущ.', tabAdv],
+      ['status', 'status', 'Статус', tabStatus],
+      ['notes', 'notes', 'Записи', tabNotes],
+      ['create', 'create', 'Создание', tabCreate],
+      ['dice', 'dice', 'Кости', tabDice],
+      ['wiki', 'wiki', 'Википедия', tabWiki]
     ];
 
     function updateHeader() {
@@ -33,7 +47,7 @@
     }
     function buildTabbar() {
       $('#tabbar').innerHTML = TABS.filter(function (t) { return t[0] !== 'wiki'; }).map(function (t) {
-        return '<button type="button" data-tab="' + t[0] + '"><span class="ic">' + t[1] + '</span><span>' + t[2] + '</span></button>';
+        return '<button type="button" data-tab="' + t[0] + '"><span class="ic">' + tabIcon(t[1]) + '</span><span>' + t[2] + '</span></button>';
       }).join('');
     }
     function updateTabbar() {
