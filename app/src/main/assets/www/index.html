@@ -19,7 +19,7 @@
   </div>
 </header>
 
-<main id="view"></main>
+<main id="view"><section class="card" role="status"><h2>Загрузка приложения…</h2><p>Если экран не меняется, перезапусти приложение.</p></section></main>
 
 <nav class="tabbar" id="tabbar"></nav>
 
@@ -39,5 +39,12 @@
 
 <script src="data.js"></script>
 <script src="app.js"></script>
+<script>
+  if (!window.VTM_READY) {
+    var view = document.getElementById('view');
+    view.innerHTML = '<section class="card" role="alert"><h2>Не удалось запустить приложение</h2><p>Ошибка загрузки интерфейса или базы знаний. Сохранённые персонажи не удалены этим экраном.</p><button class="btn primary" id="retryStartup" type="button">Перезапустить</button></section>';
+    document.getElementById('retryStartup').addEventListener('click', function () { location.reload(); });
+  }
+</script>
 </body>
 </html>

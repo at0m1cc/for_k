@@ -1,0 +1,138 @@
+/* Dependency-free regression checks for the offline UI.
+ * Run: node tests/smoke.js
+ * This tests data and rendering logic using minimal DOM/storage doubles,
+ * not a full browser or an Android WebView.
+ */
+'use strict';
+
+function runSmoke(dataSource, appSource) {
+  function check(condition, message) {
+    if (!condition) throw new Error(message);
+  }
+  var data = new Function('window', dataSource + ';return window.VTM_DATA;')({});
+  var nodes = new Map(), storage = new Map(), failWrite = false;
+  function node(id) {
+    if (!nodes.has(id)) {
+      var classes = new Set(['hidden']);
+      nodes.set(id, {
+        innerHTML: '', textContent: '', style: {},
+        classList: {
+          add: function (k) { classes.add(k); },
+          remove: function (k) { classes.delete(k); },
+          toggle: function (k, on) { if (on) classes.add(k); else classes.delete(k); },
+          contains: function (k) { return classes.has(k); }
+        },
+        setAttribute: function () {},
+        addEventListener: function () {}
+      });
+    }
+    return nodes.get(id);
+  }
+  var doc = {
+    querySelector: node, querySelectorAll: function () { return []; },
+    body: node('body'), addEventListener: function () {}, hidden: false
+  };
+  var win = { VTM_DATA: data, addEventListener: function () {}, scrollTo: function () {}, pageYOffset: 0 };
+  var local = {
+    getItem: function (k) { return storage.has(k) ? storage.get(k) : null; },
+    setItem: function (k, v) { if (failWrite) throw new Error('quota'); storage.set(k, v); },
+    removeItem: function (k) { storage.delete(k); }
+  };
+  // Expose private functions in the test copy only; the APK has no test hook.
+  var marker = '  init();\n  window.VTM_READY = true;';
+  check(appSource.includes(marker), 'Startup marker changed: update smoke test');
+  var instrumented = appSource.replace(marker,
+    '  init();\n  window.test = {newChar, normalize, takeSnap, freebieInfo, rollBlood, generationBlood, setTab, wikiDetailPage, openWikiPage, backWiki, persist, onAct, setChar:function(c){ch=c}, getChar:function(){return ch}};\n  window.VTM_READY = true;');
+  new Function('window', 'document', 'localStorage', 'setTimeout', 'clearTimeout', instrumented)(
+    win, doc, local, function () { return 1; }, function () {});
+  check(win.VTM_READY === true, 'Fresh startup');
+  var t = win.test, c = t.newChar();
+  c.profile.generation = '8-е';
+  c.disciplines = [{id:'initial', name:'Мощь', value:3}];
+  t.setChar(c);
+  c.freebies.active = true; c.freebies.snap = t.takeSnap();
+  c.disciplines[0].value = 4;
+  check(t.freebieInfo().spent === data.FREEBIE_COST.disc, 'Additional discipline dot');
+  c.disciplines = [];
+  check(t.freebieInfo().spent === 0, 'Removing initial dots must not grant freebie points');
+  c.disciplines = [{id:'new', name:'Стойкость', value:2}];
+  check(t.freebieInfo().spent === 2 * data.FREEBIE_COST.disc, 'New discipline dots');
+  c.merits = [{id:'m', name:'Амбидекстр', value:0}];
+  c.flaws = [{id:'f', name:'Коротышка', value:7}, {id:'custom', name:'Custom', value:7}];
+  var info = t.freebieInfo();
+  check(info.merits === 1 && info.flawsRaw === 8 && info.flaws === 7, 'Catalog costs and flaw limit');
+  for (var i = 0; i < 20; i++) {
+    t.rollBlood();
+    check(c.bloodMax === 15 && c.perTurn === 3 && c.blood >= 1 && c.blood <= 10, '8th generation blood roll');
+  }
+  check(t.generationBlood('13-е').join() === '10,1', '13th generation');
+  var restored = t.normalize(JSON.parse(JSON.stringify(c)));
+  t.setChar(restored);
+  check(t.freebieInfo().spent === info.spent, 'Freebie balance survives export/import');
+  check(restored.blood === c.blood && restored.bloodMax === 15, 'Blood survives export/import');
+
+  var invalid = t.normalize(JSON.parse('{"profile":{"name":"Test","generation":"8-е","__proto__":{"bad":true}},"health":[1.5,-1,9,0,1,2,3],"image":"x\\" onerror=\\"bad","edition":"constructor","freebies":{"active":true,"snap":{}},"xpTotal":-20,"willpower":3,"willpowerTemp":10}'));
+  check(invalid.edition === 'vtm' && invalid.bloodMax === 15, 'Invalid edition fallback');
+  check(invalid.health.join() === '1,0,3,0,1,2,3', 'Health normalization');
+  check(invalid.image === null && invalid.xpTotal === 0 && invalid.willpowerTemp === 3, 'Invalid fields');
+  check(!invalid.freebies.active && !Object.prototype.bad, 'Malformed freebie snapshot and prototype protection');
+  var dupe = t.normalize({ disciplines: [{id:'same',name:'A',value:1},{id:'same',name:'B',value:99},null] });
+  check(dupe.disciplines.length === 2 && dupe.disciplines[0].id !== dupe.disciplines[1].id && dupe.disciplines[1].value === 10, 'Duplicate IDs and bounds');
+
+  t.setChar(invalid);
+  var tabs = ['profile','traits','adv','status','notes','create','dice','wiki'];
+  tabs.forEach(function (tab) {
+    t.setTab(tab);
+    check(node('#view').innerHTML.length > 100, 'Render ' + tab);
+  });
+  t.setTab('profile'); t.setTab('wiki');
+  t.openWikiPage('clans', 'Гангрелы');
+  t.openWikiPage('disciplines', 'Мощь');
+  check(node('#view').innerHTML.includes('Дисциплина V5'), 'V5 label');
+  t.backWiki();
+  check(node('#view').innerHTML.includes('Гангрелы'), 'Wiki history');
+  check(win.__back() && node('#view').innerHTML.includes('К листу персонажа'), 'Return to Wiki index');
+  check(win.__back() && node('#view').innerHTML.includes('Профиль'), 'Return to character');
+  var pages = 0;
+  function page(category, name) {
+    check(t.wikiDetailPage(category, name).length > 100, 'Wiki ' + category + ': ' + name);
+    pages++;
+  }
+  ['clans','bloodlines','disciplines','backgrounds'].forEach(function (cat) {
+    data.WIKI[cat].forEach(function (x) { page(cat, x[0]); });
+  });
+  data.MERITS.forEach(function (name) { page('merits', name); });
+  data.FLAWS.forEach(function (name) { page('flaws', name); });
+  data.THAUMATURGY_PATHS.forEach(function (p) { page('path', 'Тауматургия|' + p.name); });
+  data.NECROMANCY_PATHS.forEach(function (p) { page('path', 'Некромантия|' + p.name); });
+  ['Свободные очки','Стоимость развития за опыт','Выдача опыта'].forEach(function (p) { page('rules', p); });
+  page('rituals','Тауматургические ритуалы');
+  page('rituals','Некромантические ритуалы');
+  [['Мощь',15],['Стойкость',20]].forEach(function (entry) {
+    var powers = data.DISCIPLINE_LEVELS[entry[0]];
+    check(powers.length === entry[1], 'V5 power count: ' + entry[0]);
+    check(powers.every(function (p) { return p[2] && p[3] >= 1 && p[3] <= 5; }), 'V5 mechanics and dot levels');
+    var html = t.wikiDetailPage('disciplines', entry[0]);
+    check((html.match(/class="wiki-power-card"/g) || []).length === entry[1], 'All V5 powers rendered');
+    check((html.match(/class="wiki-level-group"/g) || []).length === 5, 'V5 grouped into five levels');
+  });
+  t.onAct({getAttribute: function (k) { return k === 'data-act' ? 'roll-dice' : null; }});
+  t.setTab('dice');
+  check((node('#view').innerHTML.match(/class="die(?: |")/g) || []).length === 5, 'Dice render');
+  check(t.persist() === true, 'Storage write');
+  failWrite = true;
+  check(t.persist() === false, 'Storage failure reported');
+  var before = t.getChar();
+  t.onAct({getAttribute: function (k) { return k === 'data-act' ? 'new' : null; }});
+  check(t.getChar() === before, 'Do not discard unsaved character');
+  failWrite = false;
+  return { tabs: tabs.length, wikiPages: pages, result: 'passed' };
+}
+
+if (typeof module !== 'undefined' && require.main === module) {
+  var fs = require('node:fs'), path = require('node:path');
+  var root = path.join(__dirname, '../app/src/main/assets/www');
+  console.log(runSmoke(fs.readFileSync(path.join(root, 'data.js'), 'utf8'),
+    fs.readFileSync(path.join(root, 'app.js'), 'utf8')));
+}
+if (typeof module !== 'undefined') module.exports = runSmoke;

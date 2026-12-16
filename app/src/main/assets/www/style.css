@@ -234,7 +234,14 @@ select { appearance: none; -webkit-appearance: none;
 .kb main { padding-bottom: 24px; }
 
 /* ---------- Меню ---------- */
-.overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 30; }
+.overlay {
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,0.6);
+  z-index: 30;
+  opacity: 0;
+  transition: opacity .26s ease;
+}
+.overlay.open { opacity: 1; }
 .drawer {
   position: fixed; top: 0; bottom: 0; left: 0;
   width: min(86vw, 360px);
@@ -243,7 +250,13 @@ select { appearance: none; -webkit-appearance: none;
   z-index: 31;
   overflow-y: auto;
   padding: 12px 12px 24px;
+  transform: translate3d(-105%,0,0);
+  visibility: hidden;
+  transition: transform .28s cubic-bezier(.22,.75,.25,1), visibility .28s;
+  will-change: transform;
+  box-shadow: 18px 0 42px rgba(0,0,0,.38);
 }
+.drawer.open { transform: translate3d(0,0,0); visibility: visible; }
 .drawer h2 { margin: 18px 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--acc2); }
 .drawer h2:first-child { margin-top: 6px; }
 .crow { display: flex; align-items: center; gap: 4px; margin-bottom: 6px; }
@@ -586,24 +599,6 @@ select { appearance: none; -webkit-appearance: none;
   .point-ledger-formula { font-size: 10.5px; }
 }
 
-/* ---------- Плавное боковое меню ---------- */
-.overlay {
-  opacity: 0;
-  transition: opacity .26s ease;
-}
-.overlay.open { opacity: 1; }
-.drawer {
-  transform: translate3d(-105%,0,0);
-  visibility: hidden;
-  transition: transform .28s cubic-bezier(.22,.75,.25,1), visibility .28s;
-  will-change: transform;
-  box-shadow: 18px 0 42px rgba(0,0,0,.38);
-}
-.drawer.open {
-  transform: translate3d(0,0,0);
-  visibility: visible;
-}
-
 /* ---------- Карточка клана ---------- */
 .wiki-clan-hero {
   position:relative;
@@ -694,7 +689,7 @@ select { appearance: none; -webkit-appearance: none;
   flex-wrap:wrap;
   align-items:center;
   justify-content:center;
-  gap:9px;
+  gap:11px;
   min-height:104px;
   padding:14px 8px;
   margin:8px 0 14px;
@@ -702,35 +697,37 @@ select { appearance: none; -webkit-appearance: none;
   border-radius:14px;
   background:rgba(0,0,0,.16);
 }
-.die { width:68px;height:72px; flex:0 0 68px; animation:die-in .22s ease both; }
-.die svg { display:block;width:100%;height:100%;overflow:visible; }
-.die-outline {
-  fill:rgba(255,255,255,.012);
-  stroke:#f2f0ed;
-  stroke-width:2.4;
-  stroke-linejoin:round;
-  transition:stroke .18s ease,fill .18s ease;
+.die {
+  width:82px; height:92px; flex:0 0 82px;
+  animation:die-in .22s ease both;
+  filter:drop-shadow(0 3px 5px rgba(0,0,0,.24));
 }
-.die-facets {
-  fill:none;
-  stroke:rgba(242,240,237,.45);
-  stroke-width:1;
+.die svg { display:block; width:100%; height:100%; overflow:visible; shape-rendering:geometricPrecision; }
+.die-outline {
+  fill:transparent;
+  stroke:#fff;
+  stroke-width:2.1;
+  stroke-linejoin:round;
   stroke-linecap:round;
+  vector-effect:non-scaling-stroke;
   transition:stroke .18s ease;
 }
 .die text {
   fill:#fff;
-  font-size:25px;
-  font-weight:750;
   font-family:Arial,sans-serif;
+  font-size:26px;
+  font-weight:800;
+  letter-spacing:-.7px;
+  paint-order:stroke;
+  stroke:rgba(0,0,0,.35);
+  stroke-width:.55px;
+  stroke-linejoin:round;
   transition:fill .18s ease;
 }
-.die-one .die-outline { stroke:#f04452; fill:rgba(240,68,82,.08); }
-.die-one .die-facets { stroke:rgba(240,68,82,.55); }
-.die-one text { fill:#ff5965; }
-.die-ten .die-outline { stroke:#43d17d; fill:rgba(67,209,125,.08); }
-.die-ten .die-facets { stroke:rgba(67,209,125,.58); }
-.die-ten text { fill:#58e28d; }
+.die-one .die-outline { stroke:#ff3b4e; }
+.die-one text { fill:#ff4355;stroke:rgba(0,0,0,.25); }
+.die-ten .die-outline { stroke:#38e078; }
+.die-ten text { fill:#48ed8b;stroke:rgba(0,0,0,.25); }
 .die-empty text { fill:rgba(255,255,255,.6); }
 .dice-roll {
   display:flex;
@@ -750,62 +747,16 @@ select { appearance: none; -webkit-appearance: none;
   to { opacity:1; transform:translateY(0) rotate(0) scale(1); }
 }
 @media (max-width:380px) {
-  .die { width:59px;height:63px;flex-basis:59px; }
-  .dice-tray { gap:7px; padding:11px 5px; }
+  .die { width:72px;height:81px;flex-basis:72px; }
+  .dice-tray { gap:8px; padding:11px 5px; }
 }
 
 /* Wiki uses a full-height reading layout without the bottom navigation. */
 .tabbar.wiki-hidden { display:none !important; }
 body.wiki-reading main { padding-bottom:24px; }
 
-/* Sharper, larger pentagonal-trapezohedron-inspired d10 silhouette. */
-.die {
-  width:82px;
-  height:92px;
-  flex:0 0 82px;
-  filter:drop-shadow(0 3px 5px rgba(0,0,0,.24));
-}
-.die svg { width:100%;height:100%;shape-rendering:geometricPrecision; }
-.die-outline {
-  fill:rgba(255,255,255,.018);
-  stroke:#fff;
-  stroke-width:2.1;
-  stroke-linejoin:round;
-  stroke-linecap:round;
-  vector-effect:non-scaling-stroke;
-}
-.die-facets {
-  fill:none;
-  stroke:rgba(255,255,255,.72);
-  stroke-width:1.15;
-  stroke-linejoin:round;
-  stroke-linecap:round;
-  vector-effect:non-scaling-stroke;
-}
-.die-center {
-  fill:none;
-  stroke:rgba(255,255,255,.38);
-  stroke-width:.8;
-  vector-effect:non-scaling-stroke;
-}
-.die text {
-  fill:#fff;
-  font-size:26px;
-  font-weight:800;
-  letter-spacing:-.7px;
-  paint-order:stroke;
-  stroke:rgba(0,0,0,.35);
-  stroke-width:.55px;
-  stroke-linejoin:round;
-}
-.die-one .die-outline { stroke:#ff3b4e;fill:rgba(255,59,78,.045); }
-.die-one .die-facets,.die-one .die-center { stroke:rgba(255,59,78,.72); }
-.die-one text { fill:#ff4355;stroke:rgba(0,0,0,.25); }
-.die-ten .die-outline { stroke:#38e078;fill:rgba(56,224,120,.045); }
-.die-ten .die-facets,.die-ten .die-center { stroke:rgba(56,224,120,.72); }
-.die-ten text { fill:#48ed8b;stroke:rgba(0,0,0,.25); }
-.dice-tray { gap:11px; }
-@media (max-width:380px) {
-  .die { width:72px;height:81px;flex-basis:72px; }
-  .dice-tray { gap:8px; }
+/* Системная настройка уменьшенного движения. */
+@media (prefers-reduced-motion: reduce) {
+  .die { animation:none; }
+  .drawer, .overlay { transition:none; }
 }
