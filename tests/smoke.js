@@ -63,6 +63,14 @@ function runSmoke(scripts) {
     }
   });
   var data = win.VTM_DATA;
+  check(data.WIKI.bloodlines.length === 45, 'Complete bloodline catalog');
+  data.WIKI.bloodlines.forEach(function (row) {
+    var p = data.BLOODLINE_PROFILE[row[0]];
+    check(p && p.nickname && p.faction && p.origin && p.flaw && p.creation && p.lore && p.page, 'Complete profile: ' + row[0]);
+    p.disciplines.forEach(function (entry) {
+      entry.split('|').forEach(function (name) { check(data.WIKI.disciplines.some(function (item) { return item[0] === name; }), 'Discipline link: ' + name); });
+    });
+  });
   var bar = node('#tabbar').innerHTML;
   check((bar.match(/<svg /g) || []).length === 7, 'Seven local SVG navigation icons');
   check((bar.match(/data-tab=/g) || []).length === 7 && !bar.includes('data-tab="wiki"'), 'Bottom navigation keeps seven tabs and excludes Wiki');
@@ -122,6 +130,12 @@ function runSmoke(scripts) {
   }
   ['clans','bloodlines','disciplines','backgrounds'].forEach(function (cat) {
     data.WIKI[cat].forEach(function (x) { page(cat, x[0]); });
+  });
+  data.WIKI.bloodlines.forEach(function (row) {
+    var card = t.wikiDetailPage('bloodlines', row[0]);
+    ['wiki-clan-hero','Происхождение','Клановые Дисциплины','Клановый изъян','Создание персонажа','Источник:'].forEach(function (part) {
+      check(card.includes(part), row[0] + ': missing ' + part);
+    });
   });
   data.MERITS.forEach(function (name) { page('merits', name); });
   data.FLAWS.forEach(function (name) { page('flaws', name); });
