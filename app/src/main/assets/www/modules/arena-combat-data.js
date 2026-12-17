@@ -5,6 +5,7 @@
     {id:'fist', name:'Удар рукой', skill:'brawl', bonus:0, type:1, diff:6},
     {id:'kick', name:'Удар ногой', skill:'brawl', bonus:1, type:1, diff:7},
     {id:'claws', name:'Когти Зверя', skill:'brawl', bonus:1, type:3, diff:6, requires:'claws'},
+    {id:'asp-tongue', name:'Язык аспида', skill:'brawl', bonus:0, type:3, diff:6, requires:'aspTongue'},
     {id:'club', name:'Дубинка', skill:'melee', bonus:1, type:1, diff:6},
     {id:'bat', name:'Бита', skill:'melee', bonus:2, type:1, diff:6},
     {id:'knife', name:'Нож', skill:'melee', bonus:1, type:2, diff:6},

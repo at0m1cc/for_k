@@ -1,7 +1,7 @@
 /* Чистый боевой движок арены: состояние боя — отдельная копия, никакого доступа к DOM/хранилищу. */
 (function (M) {
   'use strict';
-  var Disc=M.arenaDisciplines;
+  var Disc=M.arenaDisciplines, Traits=M.arenaTraits;
   var MAX_ROUNDS=60;
   var TYPES=['','лёгкие','тяжёлые','губительные'];
   var PENALTIES=[0,0,1,1,2,2,5,0];
@@ -22,14 +22,17 @@
     var armor=int(config.armor,0,5,0);
     var f={
       id:c.id,name:(c.profile||{}).name||'Без имени',clan:(c.profile||{}).clan||'',generation:(c.profile||{}).generation||'13-е', image:c.image||null,
-      attrs:Object.assign({},c.attrs),abil:Object.assign({},c.abil),disciplines:(c.disciplines||[]).map(function(x){return {name:x.name,value:x.value};}),
+      attrs:Object.assign({},c.attrs),abil:Object.assign({},c.abil),virtues:Object.assign({},c.virtues),merits:(c.merits||[]).map(function(x){return Object.assign({},x);}),flaws:(c.flaws||[]).map(function(x){return Object.assign({},x);}),disciplines:(c.disciplines||[]).map(function(x){return {name:x.name,value:x.value};}),
       bloodMax:int(c.bloodMax,0,50,10),blood:0,perTurn:int(c.perTurn,1,10,1),
       willpower:int(c.willpower,0,10,0),will:full?int(c.willpower,0,10,0):int(c.willpowerTemp,0,10,0),
       health:health,status:health.length===7?(health.every(function(v){return v===3;})?'dead':'incapacitated'):'active',
-      config:{weapon:w.id,armor:armor,tactic:config.tactic==='aggressive'?'aggressive':'balanced',powers:Object.assign({},config.powers)},
+      config:{weapon:w.id,armor:armor,tactic:config.tactic==='aggressive'?'aggressive':'balanced',powers:Object.assign({},config.powers),celerityLimit:int(config.celerityLimit,0,9,2),silver:!!config.silver,correctedVision:config.correctedVision!==false},
       armor:armor,armorPenalty:M.arenaArmor[armor].penalty,active:{},spent:0,extra:0,celerityBonus:0,
-      ammo:w.ammo||0,reloadRemaining:0,shots:0,stunned:0,plan:null
+      ammo:w.ammo||0,reloadRemaining:0,shots:0,stunned:0,plan:null,maxHealth:7,
+      cooldowns:{},expirations:{},used:{},skipUntil:0,blindUntil:0,acted:false,form:null,magicArmor:0
     };
+    Disc.setup(f);Traits.initialize(f,full);
+    if(f.health.length<f.maxHealth&&f.status==='incapacitated')f.status='active';
     f.blood=full?f.bloodMax:int(c.blood,0,f.bloodMax,0);
     if(w.requires && !Disc.available(f,w.requires)) {f.config.weapon='fist';f.ammo=0;}
     return f;
@@ -41,25 +44,32 @@
       round:0,finished:false,winner:null,reason:'',distance:settings.distance==='ranged'?10:1,history:[],rng:rng||Math.random,quiet:!!settings.quiet};
     finishIfNeeded(fight); return fight;
   }
-  function penalty(f) { return PENALTIES[f.health.length]||0; }
+  function penalty(f) { return Disc.woundPenalty(f,PENALTIES[Math.max(0,f.health.length-(f.maxHealth-7))]||0); }
   function healthText(f) {
-    return ({dead:'Окончательная смерть',torpor:'Торпор',incapacitated:'При смерти'})[f.status] || ['Невредим','Помят','Легко ранен','Ранен','Серьёзно ранен','Тяжело ранен','Едва жив'][f.health.length];
+    return ({dead:'Окончательная смерть',torpor:'Торпор',incapacitated:'При смерти'})[f.status] || ['Невредим','Помят','Легко ранен','Ранен','Серьёзно ранен','Тяжело ранен','Едва жив'][Math.max(0,Math.min(6,f.health.length-(f.maxHealth-7)))];
   }
   function applyDamage(f,amount,type) {
     for(var i=0;i<amount;i++){
       if(f.status==='dead') break;
-      if(f.health.length>=7) { f.status=type===3?'dead':'torpor'; continue; }
-      f.health.push(type); f.health.sort(function(a,b){return b-a;});
-      if(f.health.length===7) f.status=type===3?'dead':'incapacitated';
+      var actual=type;
+      if(type===3&&f.baneCharges>0){actual=2;f.baneCharges--;}
+      if(f.health.length>=f.maxHealth) { f.status=actual===3?'dead':'torpor'; continue; }
+      f.health.push(actual); f.health.sort(function(a,b){return b-a;});
+      if(f.health.length===f.maxHealth) f.status=actual===3?'dead':'incapacitated';
     }
     return f.status;
   }
   function heal(f,n) {
     var healed=0;
-    while(healed<n && f.health.length && f.health[f.health.length-1]!==3 && Disc.spend(f,1,false)) {
-      f.health.pop(); healed++;
+    while(healed<n&&f.health.length&&f.health[f.health.length-1]!==3){
+      var need=Traits.healCost(f)-(f.healProgress||0);
+      var part=Math.min(need,f.perTurn-f.spent);
+      if(part<1||!Disc.spend(f,part,false))break;
+      f.healProgress=(f.healProgress||0)+part;
+      if(f.healProgress>=Traits.healCost(f)){f.healProgress=0;f.health.pop();healed++;}
+      else break;
     }
-    if(f.status==='incapacitated' && f.health.length<7) f.status='active';
+    if(f.status==='incapacitated' && f.health.length<f.maxHealth) f.status='active';
     return healed;
   }
   function finishIfNeeded(fight) {
@@ -69,29 +79,43 @@
       fight.reason=(!a||!b)?(a===b?'Оба выбыли':'Противник потерял боеспособность'):'Лимит '+MAX_ROUNDS+' ходов';
     }
   }
+  function powerContext(fight,log) {
+    return {round:fight.round,log:log,penalty:penalty,
+      dice:function(n,d){return dice(n,d,fight.rng);},roll:function(name,r){rollEntry(log,name,r);},
+      soak:function(b,n,type){var r=dice((type===3?0:b.attrs.stamina)+Disc.armorBonus(b,type),6,fight.rng);rollEntry(log,'Мистическое поглощение '+b.name,r);return Disc.reduceDamage(b,Math.max(0,n-r.successes),type);},
+      damage:function(b,n,type){applyDamage(b,n,type);log(b.name+': '+n+' '+TYPES[type]+' повреждений · '+healthText(b)+'.');}
+    };
+  }
   function turnPlan(fight,f,log) {
-    f.spent=0;f.shots=0;f.extra=0;f.plan=null;
+    var opponent=fight.fighters.find(function(x){return x!==f;});
     var weapon=M.arenaWeapon(f.config.weapon);
+    if(f.skipUntil>=fight.round){Disc.turnCelerity(f,false,log);f.plan={kind:'disabled',defense:0};return;}
     if(f.stunned>0){f.stunned--;Disc.turnCelerity(f,false,log);f.plan={kind:'stunned',defense:0};return;}
     // Activations are elective; healing takes an entire action in this first version.
+    if(f.pending){Disc.turnCelerity(f,false,log);f.plan={kind:'pending',defense:0};return;}
     var healable=f.health.filter(function(x){return x!==3;}).length;
-    if(healable && f.blood>0 && ((f.config.tactic==='balanced'&&f.health.length>=3)||f.health.length>=5)){
+    if(healable && Traits.canUseBlood(f)&&f.blood>=Traits.cost(f,Math.max(1,Traits.healCost(f)-(f.healProgress||0)))&&f.spent<f.perTurn && ((f.config.tactic==='balanced'&&f.health.length>=3)||f.health.length>=5)){
       Disc.turnCelerity(f,false,log); f.plan={kind:'heal',defense:0};return;
     }
-    if(weapon.requires && !f.active.claws) {
+    if(weapon.requires==='claws' && !f.active.claws) {
       if(Disc.activateClaws(f,log)){Disc.turnCelerity(f,false,log);f.plan={kind:'transform',defense:0};return;}
       weapon=M.arenaWeapon('fist');
     }
     Disc.sceneActivation(f,log);
+    var power=Disc.chooseAction(fight,f,opponent);
+    if(power){Disc.turnCelerity(f,false,log);f.plan={kind:'power',power:power,defense:0};return;}
     if(weapon.fixed && f.ammo<=0){
       Disc.turnCelerity(f,false,log);f.plan={kind:'reload',weapon:weapon,defense:0};return;
     }
     if(!weapon.fixed && fight.distance>2){
       Disc.turnCelerity(f,false,log);f.plan={kind:'close',defense:0};return;
     }
-    Disc.turnCelerity(f,true,log,weapon.fixed?Math.max(0,Math.min(weapon.rate-1,f.ammo-1)):2);
-    var attack=Math.max(0,f.attrs.dexterity+f.abil[weapon.skill]+f.celerityBonus-f.armorPenalty-penalty(f));
-    var defense=Math.max(0,f.attrs.dexterity+f.abil.athletics+f.celerityBonus-f.armorPenalty-penalty(f));
+    Disc.turnCelerity(f,true,log,weapon.fixed?Math.max(0,Math.min(weapon.rate-1,f.ammo-1)):f.config.celerityLimit);
+    if(f.active.blackMet&&!weapon.fixed)f.extra++;
+    if(f.active.innerFocus)f.extra+=f.attrs.dexterity;
+    if(f.active.clotho)f.extra+=f.clothoExtra;
+    var attack=Math.max(0,-(f.nightmarePenalty||0)+f.attrs.dexterity+f.abil[weapon.skill]+f.celerityBonus+Disc.physicalAttackBonus(f,weapon)-f.armorPenalty-penalty(f));
+    var defense=Math.max(0,-(f.nightmarePenalty||0)+f.attrs.dexterity+f.abil.athletics+f.celerityBonus-f.armorPenalty-penalty(f));
     var split=f.config.tactic==='balanced'?Math.min(attack,defense):0;
     var d=split>=2?Math.floor(split/2):0;
     f.plan={kind:'attack',weapon:weapon,attack:d?split-d:attack,defense:d,initialPenalty:penalty(f)};
@@ -99,25 +123,36 @@
   function rollEntry(log,name,r) { log(name+' · '+r.results.length+'d10, сложность '+r.difficulty+': ['+r.results.join(', ')+'] → '+r.successes+(r.botch?' (провал)':'')); }
   function attack(fight,a,b,extra,log) {
     var plan=a.plan,w=Disc.attackProfile(a,plan.weapon);
+    if(a.config.silver&&w.skill==='melee'&&Traits.has(b,'Уязвимость к серебру'))w.type=3;
     if(w.fixed && (a.ammo<=0 || a.shots>=w.rate)){log(a.name+': дополнительный выстрел невозможен (боезапас / скорострельность).');return null;}
     if(w.fixed){a.ammo--;a.shots++;}
-    var pool=extra?Math.max(0,a.attrs.dexterity+a.abil[w.skill]+a.celerityBonus-a.armorPenalty-penalty(a)):Math.max(0,plan.attack-Math.max(0,penalty(a)-plan.initialPenalty));
-    var diff=Math.min(10,(w.fixed&&fight.distance<=1?4:w.diff)+((w.skill!=='brawl'&&a.abil[w.skill]===0)?1:0));
+    var pool=extra?Math.max(0,-(a.nightmarePenalty||0)+a.attrs.dexterity+a.abil[w.skill]+a.celerityBonus+Disc.physicalAttackBonus(a,w)-a.armorPenalty-penalty(a)):Math.max(0,plan.attack-Math.max(0,penalty(a)-plan.initialPenalty));
+    var diff=Math.min(10,Traits.physicalDiff(a,w)+(a.blindUntil>=fight.round?2:0)+(a.lifeCursed?2:0)+(b.active.shroud&&fight.distance<=2?2:0)+(w.fixed&&fight.distance<=1?4:w.diff)+((w.skill!=='brawl'&&a.abil[w.skill]===0)?1:0));
     log(a.name+' → '+b.name+': '+w.name+(extra?' (доп. действие)':'')+'.');
-    var hit=dice(pool,diff,fight.rng);rollEntry(log,'Атака',hit);
+    var samiel=!extra&&!w.fixed&&Disc.selected(a,'samiel')&&Disc.spend(a,3,false);
+    if(Traits.has(a,'Мягкосердечность')){var mercy=dice(a.willpower,8,fight.rng);rollEntry(log,'Мягкосердечность',mercy);if(!mercy.successes){log(a.name+': не решается причинить вред.');return null;}}
+    var hit=samiel?{results:[],successes:pool,botch:false,difficulty:diff}:dice(pool,diff,fight.rng);
+    if(!hit.successes&&a.luck>0&&!samiel){rollEntry(log,'Первичный бросок',hit);a.luck--;hit=dice(pool,diff,fight.rng);log(a.name+': Счастливчик, переброс атаки. Осталось '+a.luck+'.');}
+    if(a.active.trueStrike&&!extra&&!w.fixed&&!plan.defense&&!samiel){hit={successes:1,results:[],difficulty:diff,botch:false};delete a.active.trueStrike;log('Верный удар: 1 автоматический успех.');}
+    if(samiel)log('Месть Самиэля: '+pool+' автоматических успехов атаки.');else rollEntry(log,'Атака',hit);
     var net=hit.successes;
-    if(b.plan && b.plan.defense>0 && net>0) {
-      var dodge=dice(Math.max(0,b.plan.defense-Math.max(0,penalty(b)-b.plan.initialPenalty)),6,fight.rng);
-      b.plan.defense=0;rollEntry(log,'Уклонение '+b.name,dodge);net=Math.max(0,net-dodge.successes);
+    var surprise=a.hidden;
+    if(surprise){a.hidden=false;delete a.active.unseen;delete a.active.vanish;log('Атака из Сокрытия: цель не успевает уклониться.');}
+    if(!samiel && !surprise && b.skipUntil<fight.round && b.plan && b.plan.defense>0 && net>0) {
+      var dodge=dice(Math.max(0,b.plan.defense-Math.max(0,penalty(b)-b.plan.initialPenalty)),Math.min(10,6+(Traits.has(b,'Слепота')?2:0)),fight.rng);
+      if(!b.active.windDance)b.plan.defense=0;rollEntry(log,'Уклонение '+b.name,dodge);net=Math.max(0,net-dodge.successes);
     }
     if(!net){log('Атака не попала.');return null;}
-    var damage=dice(Math.max(1,(w.fixed||a.attrs.strength+w.bonus)+net-1),6,fight.rng);
+    if(a.active.baal)delete a.active.baal;
+    if(b.active.apep){log('Тень Апепа: физическая атака проходит сквозь тело.');return null;}
+    var damage=dice(Disc.physicalPool(a,b,w,Math.max(1,(w.fixed||a.attrs.strength+w.bonus)+net-1)),6,fight.rng);
     rollEntry(log,'Урон',damage);
-    var soak=dice((w.type===3?0:b.attrs.stamina)+b.armor,6,fight.rng);rollEntry(log,'Поглощение '+b.name,soak);
+    var armor=Math.max(0,b.armor-(w.skill==='brawl'&&Disc.selected(a,'lethalBody')?Disc.rating(a,'мощь'):0));
+    var soak=dice(Math.max(0,Disc.physicalSoak(b,w)+armor+Disc.armorBonus(b,w.type)-((a.active.blackMet||a.active.shroud)&&fight.distance<=2?2:0)),b.active.serpentSkin?5:6,fight.rng);rollEntry(log,'Поглощение '+b.name,soak);
     var afterSoak=Math.max(0,damage.successes-soak.successes);
     var reduced=Disc.reduceDamage(b,afterSoak,w.type);
     if(reduced!==afterSoak) log('Прочность: '+afterSoak+' → '+reduced+'.');
-    var amount=w.type===1?Math.floor(reduced/2):reduced;
+    var amount=Disc.finalPhysical(b,w.type===1?Math.floor(reduced/2):reduced,fight.round);
     if(w.type===1 && reduced) log('Лёгкий урон вампиру: '+reduced+' / 2 → '+amount+'.');
     // Armor protects the duel's physical damage types, not fire/sun.
     var armorBroken=b.armor>0 && damage.successes>=2*b.armor;
@@ -133,12 +168,22 @@
   }
   function act(fight,a,b,extra,log,defer) {
     if(a.status!=='active')return null;
+    if(a.skipUntil>=fight.round){if(!extra){a.acted=true;log(a.name+': действие пропущено из-за дисциплины.');}return null;}
+    if(a.rigorUntil>=fight.round){
+      if(extra)return null;
+      var r=dice(a.willpower,7,fight.rng);rollEntry(log,'Сопротивление трупному окоченению',r);
+      if(r.successes<2){applyDamage(a,1,1);a.acted=true;log(a.name+': пропускает действие, +1 лёгкое повреждение.');return null;}
+    }
+    a.acted=true;
     var p=a.plan;
+    if(p.kind==='power'){if(!extra&&Traits.has(a,'Мягкосердечность')&&p.power.mode!=='buff'){var mercy=dice(a.willpower,8,fight.rng);rollEntry(log,'Мягкосердечность',mercy);if(!mercy.successes)return null;}if(!extra)Disc.executePower(a,b,p.power,powerContext(fight,log));return null;}
+    if(p.kind==='pending'){if(!extra)Disc.continuing(a,powerContext(fight,log));return null;}
+    if(p.kind==='disabled'){if(!extra)log(a.name+': действие пропущено.');return null;}
     if(p.kind==='attack'){var r=attack(fight,a,b,extra,log);if(!defer)applyResult(r,log);return r;}
     if(extra)return null;
-    if(p.kind==='heal'){var n=heal(a,Math.min(a.perTurn-a.spent,a.blood));log(a.name+': лечение, восстановлено '+n+' уровней, −'+n+' крови.');}
+    if(p.kind==='heal'){var before=a.blood,n=heal(a,Math.min(a.perTurn-a.spent,a.blood));log(a.name+': лечение, восстановлено '+n+' уровней, −'+(before-a.blood)+' крови.');}
     else if(p.kind==='transform')log(a.name+': завершает превращение.');
-    else if(p.kind==='close'){fight.distance=1;log(a.name+': сокращает дистанцию до ближнего боя (упрощённый манёвр арены).');}
+    else if(p.kind==='close'){a.closeRemaining--;if(a.closeRemaining<=0){fight.distance=1;log(a.name+': сокращает дистанцию до ближнего боя.');}else log(a.name+': медленное сближение, осталось '+a.closeRemaining+' действий.');}
     else if(p.kind==='stunned')log(a.name+': пропускает ход (ошеломление).');
     else if(p.kind==='reload'){
       if(!a.reloadRemaining)a.reloadRemaining=p.weapon.reload||1;
@@ -153,6 +198,9 @@
     fight.round++;
     var lines=[],log=fight.quiet?function(){}:function(s){lines.push(s);};
     var fs=fight.fighters;
+    fs.forEach(function(f){f.spent=0;f.shots=0;f.extra=0;f.plan=null;f.acted=false;});
+    fs.forEach(function(f){if(f.nightmareCheck){f.nightmareCheck=false;var r=dice(f.willpower,7,fight.rng);rollEntry(log,'Кошмары '+f.name,r);if(!r.successes)f.nightmarePenalty=1;}});
+    fs.forEach(function(f,i){Disc.upkeep(f,fs[1-i],powerContext(fight,log));});
     fs.forEach(function(f){turnPlan(fight,f,log);});
     var initiatives=fs.map(function(f){
       var base=f.attrs.dexterity+f.attrs.wits+f.celerityBonus-penalty(f);
