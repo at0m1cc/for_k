@@ -22,7 +22,7 @@
       h += '<div class="wiki-discipline-hero"><span>' + esc(disc) + '</span><h2>' + esc(p.name) + '</h2><p>' + esc(p.summary) + '</p><small>Основное руководство V20 · стр. ' + esc(p.page) + '</small></div>';
       h += '<h3>Силы по точкам</h3><div class="wiki-power-list">';
       p.levels.forEach(function(level,i){ var rule = level[2] || (disc === 'Тауматургия' ? 'Общее правило активации тауматургического пути: потрать 1 пункт крови и проверь Волю со сложностью 3 + уровень силы. Для активации достаточно 1 успеха; если эффективность зависит от числа успехов, это отдельно указано в силе. Неудача означает, что эффект не срабатывает. Провал приводит к потере 1 пункта постоянной Воли. Уровень пути определяет мощь эффекта, а не количество успехов, если описание силы не устанавливает иное.' : 'Механика именно этой силы ещё не перенесена. Не подставляй общий бросок или стоимость: в Некромантии проверки и затраты различаются между путями и даже между отдельными силами.'); h += '<article class="wiki-power-card"><div class="wiki-power-head"><span class="wiki-dot">' + (i+1) + '</span><div><b>' + esc(level[0]) + '</b><small>' + (i+1) + ' точка</small></div></div><p>' + esc(level[1]) + '</p>' + (level[2] || disc === 'Тауматургия' ? '<div class="wiki-rule"><b>Правила применения по V20</b><p>' + esc(rule) + '</p></div>' : '<div class="wiki-rule wiki-rule-pending"><b>Механика ещё не перенесена</b><p>' + esc(rule) + '</p></div>') + '</article>'; });
-      return h + '</div><p class="legend">Пути и их силы представлены кратким пересказом. Ритуалы изучаются отдельно и не входят в эти пять точек пути.</p></section>';
+      return h + '</div><p class="legend">В основном руководстве V20 этот путь имеет пять уровней. Ритуалы изучаются отдельно; шестую и последующие точки пути не нужно придумывать.</p></section>';
     }
 
     function wikiDetailPage(category, name) {
@@ -89,7 +89,12 @@
           return wikiPathOnePage(selectedPath[1], selectedPath[2]);
         }
         item = D.WIKI.disciplines.filter(function (x) { return x[0] === name; })[0];
-        if (name === 'Тауматургия' || name === 'Некромантия') {
+        if (name === 'Мортис') {
+          h += '<div class="wiki-discipline-hero"><span>Дисциплина V20</span><h2>Мортис</h2><p>Древнее искусство Каппадокийцев и Ламий. В V20 его силы представлены как пути Некромантии, поэтому отдельной шкалы Мортиса в книге нет.</p><small>Основное руководство V20 · стр. 174</small></div>';
+          ['Путь Мертвеца','Путь Тлена','Путь Четырёх Гуморов'].forEach(function (pathName) {
+            h += wikiButton('path', 'Некромантия|' + pathName, 'Пять уровней по V20', pathName);
+          });
+        } else if (name === 'Тауматургия' || name === 'Некромантия') {
           h += '<h2>' + esc(name) + '</h2><p class="wiki-lead">' + esc(item ? item[1] : 'Дисциплина из списка V20.') + '</p>';
           var paths = name === 'Тауматургия' ? D.THAUMATURGY_PATHS : D.NECROMANCY_PATHS;
           h += '<h3>Пути ' + esc(name) + '</h3><p class="legend">' +
@@ -136,8 +141,13 @@
           var v5Discipline = name === 'Стойкость' || name === 'Мощь';
           if (name === 'Стойкость') disciplineSummaries[name] = 'Сверхъестественная стойкость тела и разума: защита от физических повреждений, ментального воздействия и вампирских слабостей.';
           if (name === 'Мощь') disciplineSummaries[name] = 'Сверхъестественная физическая сила: сокрушительные удары, нечеловеческие прыжки, хватка и разрушение преград.';
-          h += '<div class="wiki-discipline-hero"><span>Дисциплина ' + (v5Discipline ? 'V5' : 'V20') + '</span><h2>' + esc(name) + '</h2><p>' + esc(disciplineSummaries[name] || 'Сверхъестественная способность Сородичей. Доступные силы и их ограничения зависят от уровня Дисциплины и хроники.') + '</p><small>' + (v5Discipline ? 'Правила и способности по Vampire: The Masquerade 5th Edition.' : 'Силы расположены по возрастанию уровня; старшие силы отмечаются отдельно, если их уровень указан в данных.') + '</small></div>';
+          h += '<div class="wiki-discipline-hero"><span>Дисциплина ' + (v5Discipline ? 'V5' : 'V20') + '</span><h2>' + esc(name) + '</h2><p>' + esc(disciplineSummaries[name] || 'Сверхъестественная способность Сородичей. Доступные силы и их ограничения зависят от уровня Дисциплины и хроники.') + '</p><small>' + (v5Discipline ? 'Правила и способности по Vampire: The Masquerade 5th Edition.' : 'Силы сгруппированы по уровню; старшие варианты включены до предела, описанного в основном руководстве.') + '</small></div>';
           if (levels.length) {
+            var maxLevel = Math.max.apply(null, levels.map(function (level, i) { return Number(level[3] || i + 1); }));
+            h += '<div class="wiki-level-overview"><b>Уровни 1–' + maxLevel + '</b><span>' +
+              (v5Discipline ? 'Правила V5' : 'Основное руководство V20') + '</span></div>';
+            if (!v5Discipline && maxLevel > 5) h += '<p class="legend">Старшие силы начинаются с 6-й точки. При нескольких вариантах на одном уровне вампир выбирает один из них; остальные можно приобрести отдельно за опыт (V20, стр. 136).</p>';
+            if (!v5Discipline && maxLevel < 9) h += '<p class="legend">В основном руководстве не описаны отдельные силы этой Дисциплины выше ' + maxLevel + '-й точки.</p>';
             h += '<h3>Силы Дисциплины</h3>';
             var levelGroups = {};
             levels.forEach(function (level, i) {
@@ -148,18 +158,20 @@
             Object.keys(levelGroups).map(Number).sort(function (a, b) { return a - b; }).forEach(function (dot) {
               var group = levelGroups[dot];
               var countLabel = group.length === 1 ? 'способность' : (group.length < 5 ? 'способности' : 'способностей');
+              if (dot === 6) h += '<h3 class="wiki-elder-title">Старшие силы · 6–' + maxLevel + '</h3>';
               h += '<section class="wiki-level-group"><div class="wiki-level-heading"><b>' + dot + ' точка</b><small>' + group.length + ' ' + countLabel + '</small></div><div class="wiki-power-list">';
               group.forEach(function (level) {
                 var elder = dot > 5;
+                var sourcePage = elder && (level[4] || (D.ELDER_WIKI_PAGES || {})[name]);
                 h += '<article class="wiki-power-card"><div class="wiki-power-head"><span class="wiki-dot">' + dot + '</span><div><b>' + esc(level[0]) + '</b><small>' + (elder ? 'Старшая сила · ' : '') + dot + ' точка</small></div></div><p>' + esc(level[1]) + '</p>' +
-                  (level[2] ? '<div class="wiki-rule"><b>Механика и применение</b><p>' + esc(level[2]) + '</p></div>' : '<div class="wiki-rule wiki-rule-pending"><b>Механика требует сверки</b><p>Для этой силы пока не внесены подтверждённые пул проверки, сложность, затраты, длительность и способы сопротивления. Я не подставляю правила другой силы вместо них.</p></div>') + '</article>';
+                  (level[2] ? '<div class="wiki-rule"><b>Механика и применение</b><p>' + esc(level[2]) + '</p></div>' : '<div class="wiki-rule wiki-rule-pending"><b>Механика требует сверки</b><p>Для этой силы пока не внесены подтверждённые пул проверки, сложность, затраты, длительность и способы сопротивления. Я не подставляю правила другой силы вместо них.</p></div>') + (sourcePage ? '<p class="wiki-power-source">V20 · стр. ' + esc(sourcePage) + '</p>' : '') + '</article>';
               });
               h += '</div></section>';
             });
           } else {
             h += '<h3>Силы Дисциплины</h3><p>Подробные уровни этой Дисциплины ещё не внесены в локальную базу. Здесь не будут показываться выдуманные способности.</p>';
           }
-          h += '<p class="legend">' + (v5Discipline ? 'В этой хронике Стойкость и Мощь используют правила V5. Несколько способностей могут относиться к одной точке; амальгамы и требования указаны в описаниях. Выбор доступных сил согласуется с Рассказчиком.' : 'Старшие уровни 6+ доступны по ограничениям поколения и правилам V20; конкретные варианты старших сил должны быть согласованы с Рассказчиком. Клановые и линейные Дисциплины могут иметь дополнительные условия доступа.') + '</p>';
+          h += '<p class="legend">' + (v5Discipline ? 'В этой хронике Стойкость и Мощь используют правила V5. Несколько способностей могут относиться к одной точке; амальгамы и требования указаны в описаниях. Выбор доступных сил согласуется с Рассказчиком.' : 'Предел рейтинга по поколению (V20, стр. 289): 8-е и младше — 5, 7-е — 6, 6-е — 7, 5-е — 8, 4-е — 9, 3-е — 10. Уровень 10 в таблице не означает наличие отдельной описанной силы. Клановые и линейные ограничения и доступ старших сил согласуются с Рассказчиком.') + '</p>';
         }
       } else if (category === 'path') {
         var parts = name.split('|'), disc = parts[0], pathName = parts[1];
@@ -211,7 +223,12 @@
       var h = '<section class="card"><button type="button" class="wiki-back" data-act="wiki-exit">← К листу персонажа</button><h2>Википедия V20</h2><p class="legend">Разделы ниже можно сворачивать и раскрывать. Мощь и Стойкость используют правила V5; остальные разделы основаны на V20. Для каждой силы приводится доступная механика.</p></section>';
       h += wikiGroup('Основные кланы', 'clans', D.WIKI.clans);
       h += wikiGroup('Линии крови и антитрибу', 'bloodlines', D.WIKI.bloodlines);
-      h += wikiGroup('Дисциплины', 'disciplines', D.WIKI.disciplines);
+      h += wikiGroup('Дисциплины', 'disciplines', D.WIKI.disciplines, function (item) {
+        var levels = D.DISCIPLINE_LEVELS[item[0]];
+        if (!levels || !levels.length) return item[1];
+        var maxLevel = Math.max.apply(null, levels.map(function (level, i) { return Number(level[3] || i + 1); }));
+        return '1–' + maxLevel + ' точек · ' + (item[0] === 'Мощь' || item[0] === 'Стойкость' ? 'V5' : 'V20') + ' · ' + item[1];
+      });
       h += wikiGroup('Пути Тауматургии', 'path', D.THAUMATURGY_PATHS.map(function (p) { return ['Тауматургия|' + p.name, p.summary + ' · стр. ' + p.page]; }));
       h += wikiGroup('Пути Некромантии', 'path', D.NECROMANCY_PATHS.map(function (p) { return ['Некромантия|' + p.name, p.summary + ' · стр. ' + p.page]; }));
       h += wikiGroup('Факты биографии', 'backgrounds', D.WIKI.backgrounds);
@@ -229,3 +246,4 @@
     return { tabWiki, wikiDetailPage };
   };
 })(window.VTM_MODULES);
+

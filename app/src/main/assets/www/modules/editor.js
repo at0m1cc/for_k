@@ -159,7 +159,6 @@
         chk(c.vir === 7, '7 точек в добродетелях<small>факт ' + c.vir + '</small>') +
         chk(session.ch.path === c.humanity, 'Человечность = Совесть + Самоконтроль<small>факт ' + session.ch.path + ' = ' + c.humanity + '</small>', session.ch.path === c.humanity ? '' : fixBtn('path')) +
         chk(session.ch.willpower === c.courage, 'Сила воли = Смелость<small>факт ' + session.ch.willpower + ' = ' + c.courage + '</small>', session.ch.willpower === c.courage ? '' : fixBtn('will')) +
-        chk(session.ch.blood >= 1 && session.ch.blood <= Math.min(10, session.ch.bloodMax), 'Начальный запас крови = бросок d10<small>факт ' + session.ch.blood + '/' + session.ch.bloodMax + '</small>', fixBtn('blood', '🎲 d10')) +
         '</section>';
 
       var f = session.ch.freebies;
@@ -187,3 +186,4 @@
     return { tabProfile, tabTraits, tabAdv, tabStatus, tabNotes, tabCreate };
   };
 })(window.VTM_MODULES);
+

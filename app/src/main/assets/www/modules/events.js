@@ -62,7 +62,6 @@
           var what = el.getAttribute('data-what');
           if (what === 'path') session.ch.path = session.ch.virtues.conscience + session.ch.virtues.selfControl;
           if (what === 'will') { session.ch.willpower = session.ch.virtues.courage; session.ch.willpowerTemp = session.ch.willpower; }
-          if (what === 'blood') rollBlood();
           saveSoon(); render();
           break;
         case 'roll-blood':
@@ -230,3 +229,4 @@
     return { bindEvents, bindLifecycle, onAct };
   };
 })(window.VTM_MODULES);
+

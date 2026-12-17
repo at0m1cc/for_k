@@ -95,6 +95,16 @@ function runSmoke(scripts) {
     t.rollBlood();
     check(c.bloodMax === 15 && c.perTurn === 3 && c.blood >= 1 && c.blood <= 10, '8th generation blood roll');
   }
+  // Creation must never require a blood roll, nor mutate blood on entry.
+  [0, 7, 15].forEach(function (value) {
+    c.blood = value;
+    t.setTab('create');
+    var markup = node('#view').innerHTML;
+    check(!markup.includes('Начальный запас крови') && !markup.includes('data-what="blood"') && !markup.includes('roll-blood'), 'No creation blood checklist or dice action');
+    check(c.blood === value, 'Creation preserves blood at ' + value);
+  });
+  t.setTab('status');
+  check(node('#view').innerHTML.includes('15/15') && node('#view').innerHTML.includes('Трата за ход'), 'Current blood and generation limits remain visible');
   check(t.generationBlood('13-е').join() === '10,1', '13th generation');
   var restored = t.normalize(JSON.parse(JSON.stringify(c)));
   t.setChar(restored);
@@ -152,6 +162,34 @@ function runSmoke(scripts) {
     check((html.match(/class="wiki-power-card"/g) || []).length === entry[1], 'All V5 powers rendered');
     check((html.match(/class="wiki-level-group"/g) || []).length === 5, 'V5 grouped into five levels');
   });
+  // All named V20 elder powers plus the scaling options for Celerity/Flight.
+  var elderCounts = {
+    'Анимализм':[6,9], 'Величие':[6,9], 'Доминирование':[7,9], 'Затмение':[5,9],
+    'Метаморфозы':[7,9], 'Помешательство':[5,9], 'Преображение':[5,9], 'Серпентис':[4,9],
+    'Сокрытие':[7,9], 'Стремительность':[7,9], 'Упокоение':[8,9], 'Фантасмагория':[7,9],
+    'Ясновидение':[7,9], 'Бардо':[4,9], 'Обеа':[4,9], 'Валерен':[1,6], 'Демонион':[4,9],
+    'Мельпомения':[2,7], 'Мистификация':[3,8], 'Танатозис':[3,8], 'Темпорис':[4,9],
+    'Полёт':[4,9], 'Огам':[1,6], 'Висцератика':[0,5], 'Спиритус':[0,5],
+    'Сангвинус':[0,5], 'Чародейство':[0,5]
+  };
+  Object.keys(elderCounts).forEach(function (name) {
+    var rows = data.DISCIPLINE_LEVELS[name];
+    var dots = rows.map(function (row, i) { return row[3] || i + 1; });
+    var elder = rows.filter(function (row, i) { return dots[i] > 5; });
+    var max = Math.max.apply(null, dots);
+    check(elder.length === elderCounts[name][0] && max === elderCounts[name][1], name + ': book level coverage');
+    check(new Set(rows.map(function (row) { return row[0]; })).size === rows.length, name + ': duplicate powers');
+    for (var dot = 1; dot <= max; dot++) check(dots.includes(dot), name + ': missing level ' + dot);
+    check(elder.every(function (row) { return row[1] && row[2] && row[3] && (row[4] || data.ELDER_WIKI_PAGES[name]); }), name + ': elder mechanic and source');
+    var html = t.wikiDetailPage('disciplines', name);
+    check((html.match(/class="wiki-power-card"/g) || []).length === rows.length, name + ': all powers rendered');
+    check((html.match(/class="wiki-level-group"/g) || []).length === max, name + ': all level groups rendered');
+    check(html.includes('Уровни 1–' + max), name + ': level range visible');
+    check((html.match(/class="wiki-power-source"/g) || []).length === elder.length, name + ': elder sources rendered');
+  });
+  check(data.DISCIPLINE_LEVELS['Помешательство'].some(function (row) { return row[0] === 'Саморазрушение' && row[3] === 8; }), 'Self-Destruction in Dementation');
+  check(!data.DISCIPLINE_LEVELS['Доминирование'].some(function (row) { return row[0] === 'Саморазрушение'; }), 'Self-Destruction not in Dominate');
+  check(t.wikiDetailPage('disciplines', 'Мортис').includes('Некромантия|Путь Мертвеца'), 'Mortis links to necromantic paths');
   t.onAct({getAttribute: function (k) { return k === 'data-act' ? 'roll-dice' : null; }});
   t.setTab('dice');
   check((node('#view').innerHTML.match(/class="die(?: |")/g) || []).length === 5, 'Dice render');
@@ -225,3 +263,4 @@ if (typeof module !== 'undefined' && require.main === module) {
   console.log(runSmoke(scripts));
 }
 if (typeof module !== 'undefined') module.exports = runSmoke;
+
