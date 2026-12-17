@@ -15,9 +15,11 @@
   var editor = M.createEditor(D, session, utils, rules, templates);
   var dice = M.createDice(utils);
   var wiki = M.createWiki(D, session, utils);
-  var shell = M.createShell(D, session, utils, rules, editor, dice, wiki, storage, character, dialogs);
+  var arena = M.createArena(session, utils, storage, character, dialogs);
+  var shell = M.createShell(D, session, utils, rules, editor, dice, wiki, storage, character, dialogs, arena);
+  arena.setRender(function () { if (session.tab === 'arena') shell.render(); });
   var files = M.createFiles(session, utils, storage, character, dialogs, shell);
-  var events = M.createEvents(D, session, utils, rules, storage, character, dice, dialogs, shell, files);
+  var events = M.createEvents(D, session, utils, rules, storage, character, dice, dialogs, shell, files, arena);
 
   function init() {
     storage.loadSession();
@@ -38,3 +40,4 @@
   init();
   window.VTM_READY = true;
 })(window);
+

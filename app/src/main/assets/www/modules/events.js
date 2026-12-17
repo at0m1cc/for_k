@@ -2,7 +2,7 @@
 (function (modules) {
   'use strict';
 
-  modules.createEvents = function (D, session, utils, rules, storage, character, dice, dialogs, shell, files) {
+  modules.createEvents = function (D, session, utils, rules, storage, character, dice, dialogs, shell, files, arena) {
     var { $, uid, num, clamp, integer, getp, setp } = utils;
     var { rollBlood, takeSnap, syncGenerationBlood } = rules;
     var { persist, saveSoon, saveSettings } = storage;
@@ -34,6 +34,9 @@
       var act = el.getAttribute('data-act');
       var key = el.getAttribute('data-key');
       var i = num(el.getAttribute('data-i'), 0);
+      if (act === 'arena') { closeMenu(); setTab('arena'); return; }
+      if (act === 'arena-exit') { arena.pause(); setTab(session.arenaReturnTab || 'profile'); return; }
+      if (act && act.indexOf('arena-') === 0) { arena.onArenaAct(act); return; }
       switch (act) {
         case 'add':
           session.ch[key].push({ id: uid(), name: '', value: (key === 'merits' || key === 'flaws') ? 0 : 1 });
@@ -95,7 +98,7 @@
           break;
         case 'new':
           if (!persist()) break;
-          session.ch = newChar(); persist(); session.tab = 'profile';
+          arena.pause(); session.ch = newChar(); persist(); session.tab = 'profile';
           closeMenu(); render(false);
           break;
         case 'dup':
@@ -103,7 +106,7 @@
           var copy = JSON.parse(JSON.stringify(session.ch));
           copy.id = uid();
           copy.profile.name = (copy.profile.name || 'Персонаж') + ' (копия)';
-          session.ch = normalize(copy); persist(); session.tab = 'profile';
+          arena.pause(); session.ch = normalize(copy); persist(); session.tab = 'profile';
           closeMenu(); render(false);
           toast('Копия создана');
           break;
@@ -193,6 +196,13 @@
         onBind(e);
       });
       document.addEventListener('change', function (e) {
+        if (e.target && e.target.getAttribute) {
+          var arenaField = e.target.getAttribute('data-arena-field');
+          if (arenaField) {
+            arena.setField(arenaField, Number(e.target.getAttribute('data-arena-slot')), e.target.value, e.target.checked);
+            return;
+          }
+        }
         if (e.target && e.target.id === 'diceCount') {
           setDiceCount(e.target.value);
           render();
@@ -214,6 +224,7 @@
       window.__back = function () {
         if (!$('#modal').classList.contains('hidden')) { closeModal(); return true; }
         if (menuOpen()) { closeMenu(); return true; }
+        if (session.tab === 'arena') { arena.pause(); setTab(session.arenaReturnTab || 'profile'); return true; }
         if (session.tab === 'wiki') {
           if (session.wikiPage) backWiki();
           else setTab(session.previousTab);
@@ -222,8 +233,8 @@
         if (!persist()) return true;
         return false;
       };
-      window.addEventListener('pagehide', persist);
-      document.addEventListener('visibilitychange', function () { if (document.hidden) persist(); });
+      window.addEventListener('pagehide', function () { arena.pause(); persist(); });
+      document.addEventListener('visibilitychange', function () { if (document.hidden) { arena.pause(); persist(); } else if (session.tab === 'arena') render(); });
     }
 
     return { bindEvents, bindLifecycle, onAct };

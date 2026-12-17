@@ -48,7 +48,7 @@ function runSmoke(scripts) {
   };
   // Execute scripts in the same order as index.html. Expose instances only in the test copy.
   var marker = '  init();\n  window.VTM_READY = true;';
-  var hook = '  init();\n  window.test = Object.assign({}, character, rules, shell, wiki, storage, events, {setChar:function(c){session.ch=c}, getChar:function(){return session.ch}});\n  window.VTM_READY = true;';
+  var hook = '  init();\n  window.test = Object.assign({}, character, rules, shell, wiki, storage, events, arena, {setChar:function(c){session.ch=c}, getChar:function(){return session.ch}});\n  window.VTM_READY = true;';
   scripts.forEach(function (script) {
     var source = script.source;
     if (script.path === 'app.js') {
@@ -64,6 +64,8 @@ function runSmoke(scripts) {
   });
   var data = win.VTM_DATA;
   check(data.WIKI.bloodlines.length === 45, 'Complete bloodline catalog');
+  check(data.DISCIPLINE_LEVELS['Мощь'].find(function(p){return p[0].includes('Prowess');})[2].includes('испытание Крови'), 'V5 Potence rules not overwritten by V20');
+  check(data.DISCIPLINE_LEVELS['Стойкость'].find(function(p){return p[0].includes('Resilience');})[2].includes('треку Здоровья'), 'V5 Fortitude rules not overwritten by V20');
   data.WIKI.bloodlines.forEach(function (row) {
     var p = data.BLOODLINE_PROFILE[row[0]];
     check(p && p.nickname && p.faction && p.origin && p.flaw && p.creation && p.lore && p.page, 'Complete profile: ' + row[0]);
@@ -120,7 +122,7 @@ function runSmoke(scripts) {
   check(dupe.disciplines.length === 2 && dupe.disciplines[0].id !== dupe.disciplines[1].id && dupe.disciplines[1].value === 10, 'Duplicate IDs and bounds');
 
   t.setChar(invalid);
-  var tabs = ['profile','traits','adv','status','notes','create','dice','wiki'];
+  var tabs = ['profile','traits','adv','status','notes','create','dice','wiki','arena'];
   tabs.forEach(function (tab) {
     t.setTab(tab);
     check(node('#view').innerHTML.length > 100, 'Render ' + tab);
@@ -233,6 +235,28 @@ function runSmoke(scripts) {
   click('[data-act]', {'data-act':'dup'});
   var duplicate = t.getChar();
   check(first.id !== duplicate.id && duplicate.profile.name === 'Проверка (копия)', 'Duplicate character');
+  // Arena navigation and a full duel use saved character copies, not editor data.
+  t.renderDrawer();
+  check(node('#drawer').innerHTML.includes('data-act="arena"'), 'Arena menu entry');
+  var beforeArena=JSON.stringify(t.getChar());
+  var beforeSaved=JSON.stringify(t.readChar(first.id));
+  click('[data-act]', {'data-act':'arena'});
+  check(node('#view').innerHTML.includes('Начать бой') && node('#tabbar').classList.contains('wiki-hidden'), 'Arena setup and hidden bottom bar');
+  t.setField('character',0,first.id);t.setField('character',1,duplicate.id);
+  t.setField('weapon',0,'sword');t.setField('weapon',1,'fist');
+  click('[data-act]', {'data-act':'arena-start'});
+  check(node('#view').innerHTML.includes('Журнал боя') && (node('#view').innerHTML.match(/class="arena-cell /g)||[]).length===14, 'Arena display: two seven-box tracks');
+  click('[data-act]', {'data-act':'arena-step'});
+  check(t.getArenaState().fight.round===1 && node('#view').innerHTML.includes('Ход 1'), 'One step in textual combat');
+  click('[data-act]', {'data-act':'arena-finish'});
+  check(t.getArenaState().fight.finished && node('#view').innerHTML.includes('Бой окончен'), 'Duel finishes within round limit');
+  click('[data-act]', {'data-act':'arena-reset'});
+  click('[data-act]', {'data-act':'arena-batch'});
+  var stats=t.getArenaState().stats;
+  check(stats && stats.count===200 && stats.wins[0]+stats.wins[1]+stats.draws===200, 'Batch probability derived from actual duels');
+  check(JSON.stringify(t.getChar())===beforeArena && JSON.stringify(t.readChar(first.id))===beforeSaved, 'Arena never modifies saved sheets');
+  click('[data-act]', {'data-act':'arena-exit'});
+  check(!node('#tabbar').classList.contains('wiki-hidden'), 'Arena returns to character view');
   click('[data-act]', {'data-act':'save'});
   check(exported && JSON.parse(exported.content).character.id === duplicate.id, 'Export via Android bridge');
   var input = node('#fileJson');
@@ -248,7 +272,39 @@ function runSmoke(scripts) {
   click('[data-act]', {'data-act':'modal-ok'});
   check(t.charIds().indexOf(duplicate.id) === -1 && t.getChar().id === first.id, 'Delete confirmation across modules');
 
-  return { tabs: tabs.length, wikiPages: pages, eventFlows: 'passed', result: 'passed' };
+  var engine=win.VTM_MODULES.arenaEngine, disciplines=win.VTM_MODULES.arenaDisciplines;
+  var seq=[.0,.5,.9], i=0;
+  check(engine.dice(3,6,function(){return seq[i++];}).successes===1,'D10 ones cancel successes, tens count once');
+  check(engine.dice(2,6,function(){return 0;}).botch,'Botch recognized');
+  var ca=t.newChar(),cb=t.newChar();
+  ca.attrs.strength=5; ca.attrs.dexterity=5; ca.abil.brawl=5;
+  ca.disciplines=[{name:'Стремительность',value:3},{name:'Метаморфозы',value:2},{name:'Мощь',value:5},{name:'Стойкость',value:3}];
+  var configs=[{weapon:'claws',tactic:'aggressive',armor:0,powers:{celerity:true,prowess:true,fist:true,toughness:true}},{weapon:'fist',tactic:'aggressive',armor:0,powers:{}}];
+  var battle=engine.create(ca,cb,configs,{full:true},function(){return .99;});
+  var a=battle.fighters[0], b=battle.fighters[1];
+  engine.applyDamage(a,3,2);engine.applyDamage(a,3,1);
+  check(a.health.join() === '2,2,2,1,1,1' && engine.penalty(a) === 5,'Mixed damage sorted and wound penalty');
+  check(engine.heal(a,1)===1 && a.health.join()==='2,2,2,1,1' && a.blood===9,'Blood-limited healing of least severe wound');
+  check(engine.heal(a,1)===0,'Generation limit respected');
+  engine.applyDamage(a,2,1);check(a.status==='incapacitated','Seven light/lethal levels incapacitate');
+  engine.applyDamage(a,1,1);check(a.status==='torpor','Excess normal damage can cause torpor');
+  engine.applyDamage(a,1,3);check(a.status==='dead','Aggravated damage on incapacitated vampire');
+  check(ca.health.every(function(v){return v===0;}) && ca.blood===10,'Engine isolates originals');
+  battle=engine.create(ca,cb,configs,{full:true},function(){return .99;});
+  a=battle.fighters[0];
+  engine.advance(battle);
+  check(a.active.claws && a.blood===9,'Claw activation consumes one blood and one turn');
+  check(win.VTM_MODULES.arenaWeapon('sword').bonus===2&&win.VTM_MODULES.arenaWeapon('rifle').fixed===8,'V20 weapon table');
+  a.active.prowess=true;a.active.toughness=true;a.active.fist=true;
+  check(disciplines.attackProfile(a,win.VTM_MODULES.arenaWeapon('fist')).bonus===5,'Explicit V5 Prowess adaptation');
+  check(disciplines.attackProfile(a,win.VTM_MODULES.arenaWeapon('fist')).type===3,'Explicit V5 Fist conversion');
+  check(disciplines.reduceDamage(a,5,2)===2 && disciplines.reduceDamage(a,5,3)===5,'Explicit Toughness excludes aggravated');
+  a.spent=a.perTurn;a.blood=5;disciplines.turnCelerity(a,true,function(){});
+  check(a.extra===2&&a.blood===3&&a.spent===a.perTurn,'Celerity exception to generation limit');
+  while(!battle.finished)engine.advance(battle);
+  check(battle.round<=engine.maxRounds,'Deterministic fight terminates');
+  check(engine.create(ca,cb,configs,{full:false},function(){return .99;}).fighters[0].blood===ca.blood,'Current-resource mode');
+  return { tabs: tabs.length, wikiPages: pages, eventFlows: 'passed', arena: 'passed', result: 'passed' };
 }
 
 if (typeof module !== 'undefined' && require.main === module) {
