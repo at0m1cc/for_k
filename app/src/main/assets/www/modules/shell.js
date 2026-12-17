@@ -2,7 +2,7 @@
 (function (modules) {
   'use strict';
 
-  modules.createShell = function (D, session, utils, rules, editor, dice, wiki, storage, character, dialogs) {
+  modules.createShell = function (D, session, utils, rules, editor, dice, wiki, storage, character, dialogs, arena) {
     var { $, esc } = utils;
     var { edition } = rules;
     var { tabProfile, tabTraits, tabAdv, tabStatus, tabNotes, tabCreate } = editor;
@@ -34,10 +34,16 @@
       ['notes', 'notes', 'Записи', tabNotes],
       ['create', 'create', 'Создание', tabCreate],
       ['dice', 'dice', 'Кости', tabDice],
-      ['wiki', 'wiki', 'Википедия', tabWiki]
+      ['wiki', 'wiki', 'Википедия', tabWiki],
+      ['arena', 'arena', 'Арена', arena.tabArena]
     ];
 
     function updateHeader() {
+      if (session.tab === 'arena') {
+        $('#hName').textContent = 'Арена';
+        $('#hSub').textContent = 'Текстовый симулятор боя';
+        return;
+      }
       var p = session.ch.profile, ed = edition(), bits = [];
       $('#hName').textContent = p.name || 'Без имени';
       if (p.clan) bits.push(p.clan);
@@ -46,14 +52,14 @@
       $('#hSub').textContent = bits.join(' · ');
     }
     function buildTabbar() {
-      $('#tabbar').innerHTML = TABS.filter(function (t) { return t[0] !== 'wiki'; }).map(function (t) {
+      $('#tabbar').innerHTML = TABS.filter(function (t) { return t[0] !== 'wiki' && t[0] !== 'arena'; }).map(function (t) {
         return '<button type="button" data-tab="' + t[0] + '"><span class="ic">' + tabIcon(t[1]) + '</span><span>' + t[2] + '</span></button>';
       }).join('');
     }
     function updateTabbar() {
       var bar = $('#tabbar');
-      bar.classList.toggle('wiki-hidden', session.tab === 'wiki');
-      document.body.classList.toggle('wiki-reading', session.tab === 'wiki');
+      bar.classList.toggle('wiki-hidden', (session.tab === 'wiki' || session.tab === 'arena'));
+      document.body.classList.toggle('wiki-reading', (session.tab === 'wiki' || session.tab === 'arena'));
       var btns = document.querySelectorAll('#tabbar button');
       for (var i = 0; i < btns.length; i++) {
         btns[i].classList.toggle('act', btns[i].getAttribute('data-tab') === session.tab);
@@ -69,6 +75,11 @@
     }
     function setTab(t) {
       if (!TABS.some(function (item) { return item[0] === t; })) return;
+      if (session.tab === 'arena' && t !== 'arena') arena.pause();
+      if (t === 'arena' && session.tab !== 'arena') {
+        var from = session.tab === 'wiki' ? session.previousTab : session.tab;
+        if (from !== 'arena') session.arenaReturnTab = from;
+      }
       if (t === 'wiki' && session.tab !== 'wiki') { session.previousTab = session.tab; session.wikiPage = null; session.wikiHistory = []; }
       session.tab = t;
       render(false);
@@ -94,6 +105,7 @@
     function menuOpen() { return !$('#drawer').classList.contains('hidden'); }
     var drawerCloseTimer = null;
     function openMenu() {
+      if (session.tab === 'arena') { arena.pause(); render(); }
       persist();
       clearTimeout(drawerCloseTimer);
       renderDrawer();
@@ -133,7 +145,7 @@
         '<button type="button" class="btn" data-act="reset-bg">Сбросить фон</button>' +
         '<h2>Экран</h2>' +
         '<button type="button" class="btn" data-act="fullscreen">Полноэкранный режим</button>' +
-        '<section class="card" style="margin-top:22px"><h2>Полезное</h2><p class="legend">Справочник по правилам, кланам, Дисциплинам и путям V20.</p><button type="button" class="btn" data-act="wiki">📚 Википедия</button></section>' +
+        '<section class="card" style="margin-top:22px"><h2>Полезное</h2><p class="legend">Справочник по правилам, кланам, Дисциплинам и путям V20.</p><button type="button" class="btn" data-act="wiki">📚 Википедия</button><button type="button" class="btn arena-menu-btn" data-act="arena"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 3l6 2 10 10-3 3L7 8 4 3Zm16 0-6 2-4 4M4 20l5-5m6 0 5 5M3 16l5 5m8-5 5 5" stroke-linecap="round" stroke-linejoin="round"/></svg> Арена · симулятор боя</button></section>' +
         '<p class="legend" style="margin-top:18px">Данные хранятся в памяти приложения на этом устройстве. Чтобы не потерять лист — сохраняй его в файл.<br>Идея основана на онлайн-листе персонажа VtM V20 (trechkalov.com/vtm).</p>';
       $('#drawer').innerHTML = h;
     }
@@ -144,6 +156,7 @@
       if (!c) { toast('Персонаж не найден'); return; }
       session.ch = normalize(c);
       setCurrent(session.ch.id);
+      arena.pause();
       session.tab = 'profile';
       closeMenu();
       render(false);
@@ -158,7 +171,8 @@
           session.ch = newChar();
         }
         persist();
-        session.tab = 'profile';
+        arena.pause();
+      session.tab = 'profile';
         render(false);
       }
       renderDrawer();
@@ -167,3 +181,4 @@
     return { updateHeader, buildTabbar, render, setTab, openWikiPage, backWiki, menuOpen, openMenu, closeMenu, renderDrawer, openChar, deleteChar };
   };
 })(window.VTM_MODULES);
+
