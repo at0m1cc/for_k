@@ -74,12 +74,13 @@
         var catalogCost = null;
         if (key === 'merits' && Object.prototype.hasOwnProperty.call(D.MERIT_COSTS, it.name)) catalogCost = D.MERIT_COSTS[it.name];
         if (key === 'flaws' && Object.prototype.hasOwnProperty.call(D.FLAW_COSTS, it.name)) catalogCost = D.FLAW_COSTS[it.name];
+        var variants=key==='flaws'&&D.FLAW_VARIANTS&&D.FLAW_VARIANTS[it.name];
         h += '<div class="lrow">' + nameControl +
           '<button type="button" class="del" data-act="del" data-key="' + key + '" data-i="' + i + '" aria-label="Удалить">×</button>' +
           '<div class="sub">' +
           (o.cost
             ? (catalogCost !== null
-              ? '<span class="tl" style="color:var(--mut)">Стоимость</span><b>' + catalogCost + ' очк.</b>'
+              ? (variants ? '<span class="tl" style="color:var(--mut)">Вариант</span><select data-bind="'+key+'.'+i+'.value" data-num="1" data-rerender="1">'+variants.map(function(n){return optionHtml(n,n+' очк.',it.value);}).join('')+'</select>' : '<span class="tl" style="color:var(--mut)">Стоимость</span><b>' + catalogCost + ' очк.</b>')
               : '<span class="tl" style="color:var(--mut)">Своя стоимость</span>' + stepper(key + '.' + i + '.value', it.value, 0, 7))
             : track(key + '.' + i + '.value', it.value, o.max, 0)) +
           '</div></div>';
@@ -91,3 +92,4 @@
     return { track, traitRow, stepper, selectField, textField, areaField, listBlock };
   };
 })(window.VTM_MODULES);
+

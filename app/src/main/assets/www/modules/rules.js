@@ -8,6 +8,8 @@
 
     function catalogCost(key, item) {
       var costs = key === 'merits' ? D.MERIT_COSTS : D.FLAW_COSTS;
+      var variants=key==='flaws'&&D.FLAW_VARIANTS&&D.FLAW_VARIANTS[item.name];
+      if(variants&&variants.indexOf(Number(item.value))>=0)return Number(item.value);
       return own(costs, item.name) ? costs[item.name] : integer(item.value, 0, 0, 7);
     }
 
@@ -106,3 +108,4 @@
     return { catalogCost, sumGroup, sumList, edition, generationBlood, syncGenerationBlood, sortedEq, calc, takeSnap, freebieInfo, rollBlood };
   };
 })(window.VTM_MODULES);
+

@@ -304,7 +304,61 @@ function runSmoke(scripts) {
   while(!battle.finished)engine.advance(battle);
   check(battle.round<=engine.maxRounds,'Deterministic fight terminates');
   check(engine.create(ca,cb,configs,{full:false},function(){return .99;}).fighters[0].blood===ca.blood,'Current-resource mode');
-  return { tabs: tabs.length, wikiPages: pages, eventFlows: 'passed', arena: 'passed', result: 'passed' };
+  var expectedPowerCount=Object.values(data.DISCIPLINE_LEVELS).reduce(function(n,rows){return n+rows.length;},0)+data.THAUMATURGY_PATHS.concat(data.NECROMANCY_PATHS).reduce(function(n,p){return n+p.levels.length;},0);
+  check(disciplines.catalog.length===expectedPowerCount,'All Wiki discipline and path levels indexed');
+  check(new Set(disciplines.catalog.map(function(p){return p.id;})).size===expectedPowerCount,'Unique power identifiers');
+  check(disciplines.catalog.filter(function(p){return p.group==='Величие';}).every(function(p){return p.mode==='manual';}),'Presence intentionally excluded');
+  check(disciplines.catalog.some(function(p){return p.min===9&&p.mode==='buff';})&&disciplines.catalog.some(function(p){return p.group==='Тауматургия: Мановение Мысли'&&p.mode==='spell';}),'Elder and magical powers');
+  var caster=t.newChar(), foe=t.newChar();
+  caster.profile.generation='8-е';foe.profile.generation='13-е';caster.attrs.dexterity=5;caster.attrs.wits=5;caster.attrs.manipulation=4;caster.abil.intimidation=4;
+  caster.disciplines=[{name:'Доминирование',value:1}];
+  var cmds=[{weapon:'fist',tactic:'aggressive',powers:{command:true}},{weapon:'fist',tactic:'aggressive',powers:{}}];
+  var duel=engine.create(caster,foe,cmds,{full:true},function(){return .99;});
+  engine.advance(duel);
+  check(duel.fighters[1].skipUntil===1&&duel.history[0].lines.some(function(l){return l.includes('действие пропущено из-за дисциплины');}),'Command: successful roll skips enemy action');
+  engine.advance(duel);check(duel.fighters[0].plan.kind==='attack','Command cooldown allows attack');
+  foe.profile.generation='4-е';
+  duel=engine.create(caster,foe,cmds,{full:true},function(){return .99;});engine.advance(duel);
+  check(duel.fighters[0].plan.kind==='attack','Dominate cannot target older generation');
+  caster.disciplines=[{name:'Стойкость',value:1}];
+  duel=engine.create(caster,foe,[{weapon:'fist',powers:{resilience:true}},cmds[1]],{full:true},function(){return .99;});
+  check(duel.fighters[0].maxHealth===8,'V5 Resilience expands arena track');
+  engine.applyDamage(duel.fighters[0],7,2);check(duel.fighters[0].status==='active','Extra health affects incapacitation');
+  caster.disciplines=[{name:'Тауматургия: Путь Крови',value:5}];
+  check(disciplines.available(caster,'bloodBoil')&&disciplines.available({disciplines:[{name:'Тауматургия|Путь Крови',value:5}]},'bloodTheft'),'Both path name formats');
+  // Run every automatable power in an isolated deterministic duel plus a random batch.
+  var automated=disciplines.catalog.filter(function(p){return !['manual','base','weapon'].includes(p.mode);});
+  automated.forEach(function(p){
+    var x=t.newChar(),y=t.newChar();x.profile.generation='4-е';x.bloodMax=40;x.blood=40;x.perTurn=10;x.willpower=10;
+    Object.keys(x.attrs).forEach(function(k){x.attrs[k]=5;});Object.keys(x.abil).forEach(function(k){x.abil[k]=5;});
+    x.disciplines=[{name:p.group,value:p.min}];
+    var cfg={weapon:'fist',tactic:'aggressive',powers:{}};cfg.powers[p.id]=true;
+    var f=engine.create(x,y,[cfg,cmds[1]],{full:true},function(){return .99;});
+    while(!f.finished)engine.advance(f);
+    check(f.round<=engine.maxRounds&&f.fighters.every(function(z){return Number.isFinite(z.blood)&&z.blood>=0&&z.will>=0;}),'Power loop: '+p.name);
+  });
+  var batch=engine.simulate(caster,foe,[{weapon:'fist',powers:{bloodBoil:true}},cmds[1]],{full:true},200);
+  check(batch.wins[0]+batch.wins[1]+batch.draws===200,'Batch accounting with discipline');
+  var traits=win.VTM_MODULES.arenaTraits;
+  var big=t.newChar(),small=t.newChar();
+  big.merits=[{name:'Гигант',value:4}];big.flaws=[{name:'Медленное заживление',value:3}];
+  small.flaws=[{name:'Кровоточащая рана',value:4},{name:'Плохое зрение',value:3}];
+  check(t.normalize(small).flaws.map(function(x){return x.value;}).join() === '4,3','Variable flaw costs preserved on normalization');
+  var duel=engine.create(big,small,[{weapon:'fist',powers:{}},{weapon:'rifle',powers:{},correctedVision:true}],{full:true},function(){return .99;});
+  check(duel.fighters[0].maxHealth===8&&duel.fighters[1].health.length===4,'Giant and severe bleeding wound');
+  var giant=duel.fighters[0];engine.applyDamage(giant,1,2);
+  check(engine.heal(giant,1)===0&&giant.blood===9&&giant.healProgress===1,'Slow healing first instalment');
+  giant.spent=0;check(engine.heal(giant,1)===1&&giant.blood===8,'Slow healing second instalment');
+  check(traits.physicalDiff(duel.fighters[1],win.VTM_MODULES.arenaWeapon('rifle'))===2,'Severe poor vision cannot be corrected');
+  caster.disciplines=[{name:'Доминирование',value:1}];foe.profile.generation='13-е';foe.flaws=[{name:'Слабоволие',value:3}];
+  var fragile=engine.create(caster,foe,cmds,{full:true},function(){return .01;});
+  engine.advance(fragile);
+  check(fragile.history[0].lines.some(function(l){return l.includes('Слабоволие: Доминирование успешно автоматически');}),'Weak will command succeeds even without dice');
+  caster.flaws=[{name:'Немота',value:4}];
+  var mute=engine.create(caster,foe,cmds,{full:true},function(){return .99;});engine.advance(mute);
+  check(mute.fighters[0].plan.kind==='attack','Muteness blocks verbal command');
+  check(traits.traitList({merits:[{name:'Гигант',value:4},{name:'Боевик',value:1}]}).map(function(x){return x.automated;}).join()==='true,false','Noncombat merits explicitly differentiated');
+  return { tabs: tabs.length, wikiPages: pages, disciplinePowers:expectedPowerCount, automated:automated.length, eventFlows: 'passed', arena: 'passed', result: 'passed' };
 }
 
 if (typeof module !== 'undefined' && require.main === module) {
