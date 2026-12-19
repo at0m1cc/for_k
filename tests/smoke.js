@@ -327,7 +327,7 @@ function runSmoke(scripts) {
   caster.disciplines=[{name:'Тауматургия: Путь Крови',value:5}];
   check(disciplines.available(caster,'bloodBoil')&&disciplines.available({disciplines:[{name:'Тауматургия|Путь Крови',value:5}]},'bloodTheft'),'Both path name formats');
   // Run every automatable power in an isolated deterministic duel plus a random batch.
-  var automated=disciplines.catalog.filter(function(p){return !['manual','base','weapon'].includes(p.mode);});
+  var automated=disciplines.catalog.filter(function(p){return !['manual','base','weapon','story'].includes(p.mode);});
   automated.forEach(function(p){
     var x=t.newChar(),y=t.newChar();x.profile.generation='4-е';x.bloodMax=40;x.blood=40;x.perTurn=10;x.willpower=10;
     Object.keys(x.attrs).forEach(function(k){x.attrs[k]=5;});Object.keys(x.abil).forEach(function(k){x.abil[k]=5;});
@@ -358,7 +358,37 @@ function runSmoke(scripts) {
   var mute=engine.create(caster,foe,cmds,{full:true},function(){return .99;});engine.advance(mute);
   check(mute.fighters[0].plan.kind==='attack','Muteness blocks verbal command');
   check(traits.traitList({merits:[{name:'Гигант',value:4},{name:'Боевик',value:1}]}).map(function(x){return x.automated;}).join()==='true,false','Noncombat merits explicitly differentiated');
-  return { tabs: tabs.length, wikiPages: pages, disciplinePowers:expectedPowerCount, automated:automated.length, eventFlows: 'passed', arena: 'passed', result: 'passed' };
+  var stories=disciplines.catalog.filter(function(p){return p.mode==='story';});
+  check(disciplines.catalog.every(function(p){return p.group==='Величие'||p.mode!=='manual';}),'No unclassified power outside Presence');
+  stories.forEach(function(p){
+    var x=t.newChar(),y=t.newChar();x.disciplines=[{name:p.group,value:p.min}];x.profile.generation='4-е';
+    var cfg={weapon:'fist',powers:{},story:{}};cfg.powers[p.id]=true;cfg.story[p.id]={effect:'aim',amount:3};
+    var f=engine.create(x,y,[cfg,cmds[1]],{},function(){return .99;});
+    engine.advance(f);check(f.fighters[0].aim===3,'Story ruling executes for '+p.name);
+    cfg.story[p.id]={effect:'story'};
+    f=engine.create(x,y,[cfg,cmds[1]],{},function(){return .99;});engine.advance(f);
+    check(f.fighters[0].used[p.id],'Story condition resolved for '+p.name);
+  });
+  function duelPower(group,name,other,settings){
+    var p=disciplines.catalog.find(function(p){return p.group===group&&p.name.startsWith(name);});
+    var x=t.newChar(),y=t.newChar();x.profile.generation='4-е';x.perTurn=10;x.willpower=8;x.attrs.dexterity=5;x.attrs.wits=5;
+    x.disciplines=[{name:group,value:p.min}];var cfg={weapon:'fist',powers:{}};cfg.powers[p.id]=true;
+    var right={weapon:'fist',powers:{}};
+    if(other){y.perTurn=3;y.disciplines=[{name:'Мощь',value:5}];right.powers.earthshock=true;}
+    var f=engine.create(x,y,[cfg,right],settings,function(){return .99;});engine.advance(f);return f;
+  }
+  var rooted=duelPower('Стойкость','Упорство земли',true);
+  check(rooted.fighters[0].anchor&&rooted.fighters[0].skipUntil===0&&rooted.history[0].lines.join().includes('удерживает'),'Anchor prevents Earth Shock');
+  check(duelPower('Обеа','Око пастыря',false,{distance:'ranged'}).distance===10,'Barrier stops approach');
+  check(!duelPower('Обеа','Око пастыря',false,{distance:'melee'}).fighters[0].barrier,'Barrier does not push away nearby foe');
+  var powerTest=t.getChar();powerTest.disciplines=[{id:'one',name:'Анимализм',value:4}];t.setChar(powerTest);
+  t.setField('character',0,powerTest.id);
+  var story=stories.find(function(p){return p.name==='Поглощение духа';});
+  t.setField('story:'+story.id+':effect',0,'aim');
+  check(t.tabArena().includes('Величина / ходы')&&t.getArenaState().configs[0].powers[story.id],'Story controls render');
+  t.setField('story:'+story.id+':effect',0,'');
+  check(!t.getArenaState().configs[0].powers[story.id],'Clear story setting');
+  return { tabs: tabs.length, wikiPages: pages, disciplinePowers:expectedPowerCount, automaticAndAdapted:automated.length,story:stories.length, eventFlows: 'passed', arena: 'passed', result: 'passed' };
 }
 
 if (typeof module !== 'undefined' && require.main === module) {
