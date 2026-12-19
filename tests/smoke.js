@@ -377,6 +377,7 @@ function runSmoke(scripts) {
     if(other){y.perTurn=3;y.disciplines=[{name:'Мощь',value:5}];right.powers.earthshock=true;}
     var f=engine.create(x,y,[cfg,right],settings,function(){return .99;});engine.advance(f);return f;
   }
+  check(duelPower('Стойкость','Самоуверенность').fighters[0].ward===1,'Mental ward starts at zero and increases');
   var rooted=duelPower('Стойкость','Упорство земли',true);
   check(rooted.fighters[0].anchor&&rooted.fighters[0].skipUntil===0&&rooted.history[0].lines.join().includes('удерживает'),'Anchor prevents Earth Shock');
   check(duelPower('Обеа','Око пастыря',false,{distance:'ranged'}).distance===10,'Barrier stops approach');
