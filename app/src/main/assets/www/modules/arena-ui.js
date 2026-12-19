@@ -12,7 +12,7 @@
         .filter(function(c){return c&&c.edition==='vtm';});
     }
     function defaults(c){
-      return {weapon:disc.available(c,'claws')?'claws':'fist',armor:0,tactic:'balanced',silver:false,correctedVision:true,celerityLimit:Math.min(9,disc.rating(c,'стремительность')),powers:{celerity:true,prowess:false,fist:false,toughness:false}};
+      return {weapon:disc.available(c,'claws')?'claws':'fist',armor:0,story:{},tactic:'balanced',silver:false,correctedVision:true,celerityLimit:Math.min(9,disc.rating(c,'стремительность')),powers:{celerity:true,prowess:false,fist:false,toughness:false}};
     }
     function initSelection(list){
       for(var i=0;i<2;i++){
@@ -65,21 +65,36 @@
       if(!entries.length)h+='<p class="legend">Нет доступных сил из каталога арены.</p>';
       Object.keys(groups).forEach(function(group){
         var rows=groups[group].sort(function(a,b){return a.min-b.min;});
-        var combat=rows.filter(function(p){return p.mode!=='manual';}).length;
+        var combat=rows.filter(function(p){return p.mode!=='manual'&&p.mode!=='story';}).length;
         h+='<details class="arena-discipline-group" open><summary>'+esc(group)+' · '+disc.rating(c,rows[0].discipline)+' • <small>'+combat+'/'+rows.length+' в автоматике</small></summary>';
         rows.forEach(function(p){
           var title='● '+p.min+' · '+p.name;
           var description=p.arena||p.description;
           if(p.mode==='weapon'||p.mode==='base')h+='<div class="arena-power-option"><b>'+esc(title)+'</b><small>'+esc(description)+'</small></div>';
+          else if(p.mode==='story'){
+            var custom=config.story[p.id]||{}, opts=[['','Нет влияния на дуэль']];
+            ['story','aim','guard','weak','strength','speed','vigor','drain','resolve','fear','heal','stop','close','light','heavy','agg','hide','shield','armor','ward','silence','blind','slow','blood','focus'].forEach(function(k){opts.push([k,M.arenaEffects.effects[k]]);});
+            h+='<details class="arena-manual"'+(custom.effect?' open':'')+'><summary>'+esc(title)+' <small>Решение Рассказчика</small></summary><p>'+esc(description)+'</p><p>'+esc(p.condition)+' · '+(p.check?'проверка по адаптации арены':'без проверки')+' · кровь '+p.cost+' · Воля '+p.willCost+'</p>';
+            function setting(key,label,items,def){return field(slot,'story:'+p.id+':'+key,label,items,custom[key]==null?def:custom[key]);}
+            function range(min,max){var xs=[];for(var i=min;i<=max;i++)xs.push([i,String(i)]);return xs;}
+            h+=setting('effect','Эффект в этой дуэли',opts,'');
+            if(custom.effect&&custom.effect!=='story'){
+              h+=setting('amount','Величина / ходы',range(1,10),1)+setting('blood','Кровь',range(0,10),0)+setting('will','Воля',range(0,10),0)+setting('pool','Пул d10 (0 — без проверки)',range(0,30),0);
+              if(+custom.pool)h+=setting('difficulty','Сложность',range(2,10),6);
+              h+='<small>Одно применение за дуэль. Домашнее правило действует и в серии боёв.</small>';
+            }
+            h+='</details>';
+          }
           else if(p.mode==='manual')h+='<details class="arena-manual"><summary>'+esc(title)+' <small>не рассчитывается</small></summary><p>'+esc(description)+'</p></details>';
           else h+='<label class="arena-power-option"><span><input type="checkbox" data-arena-field="power:'+esc(p.id)+'" data-arena-slot="'+slot+'"'+(config.powers[p.id]?' checked':'')+'> <b>'+esc(title)+'</b></span><small>'+esc(p.edition+' · '+description)+'</small></label>';
+          if(p.mode==='scenario')h+='<details class="arena-manual"><summary>Условия и правила из Вики</summary><p>'+esc(p.description)+'</p></details>';
         });
         h+='</details>';
       });
       var missing=disc.unsupported(c);
       if(missing.length)h+='<p class="legend">Нет в каталоге: '+esc(missing.join(', '))+'.</p>';
       if(disc.rating(c,'величие'))h+='<p class="legend">Величие исключено из боевой автоматики по правилам вашей хроники.</p>';
-      h+='<p class="legend">Отметь изученные силы, которые боец может применять. Один вариант на точку V5; старшие альтернативы V20 выбираются отдельно. Силы с отметкой «не рассчитывается» остаются справочными.</p>';
+      h+='<p class="legend">Отметь изученные силы, которые боец может применять. Один вариант на точку V5; старшие альтернативы V20 выбираются отдельно. Для сюжетных сил можно задать эффект Рассказчика. Адаптации дуэли применяются один раз за бой, по очереди перед обычной атакой.</p>';
       return h+'</details></section>';
     }
     function summary(){
@@ -103,7 +118,7 @@
         field(-1,'full','Начальное состояние',[['true','Новая ночь: полные ресурсы (с учётом недостатков)'],['false','Текущее состояние из листа']],String(state.full))+
         '<button class="btn primary" type="button" data-act="arena-start"'+(!canStart(ps)?' disabled':'')+'>Начать бой</button>'+
         '<button class="btn" type="button" data-act="arena-batch"'+(!canStart(ps)?' disabled':'')+'>Оценить шансы · 200 боёв</button></section>'+summary()+
-        '<details class="card arena-help"><summary>Правила и ограничения симуляции</summary><p>V20, стр. 290–305: инициатива, атака, уклонение, урон, поглощение, броня, раны и лечение. Оружие — таблицы стр. 299–301.</p><p>Игровая сцена упрощена: одиночные удары и выстрелы, без захватов, прицеливания, очередей, разоружения, среды и клановых изъянов. При дистанционном старте бой в эффективной зоне; подход занимает основное действие. Боеприпасы в резерве не ограничены. При равной инициативе две атаки одновременны; прочие действия разрешаются в порядке участников. Провалы броска пока считаются промахами без дополнительных последствий. Бой завершается при потере боеспособности или через '+engine.maxRounds+' ходов.</p><p>В каталоге все точки и альтернативные силы из Вики, включая магические пути. Автоматические эффекты включаются только для выбранных сил. Величие не участвует в бою. Помеченные «не рассчитывается» способности требуют ведущего. V5-адаптации расходуют кровь вместо проверки Голода. Приказы и ряд других сил имеют упрощённые правила дуэли; предполагаются понятный язык, видимость и зрительный контакт. Заклинания и превращения используют основное действие; расход крови ограничен поколением. Не моделируются специализации, кровавое усиление атрибутов и сложные сюжетные эффекты.</p></details>';
+        '<details class="card arena-help"><summary>Правила и ограничения симуляции</summary><p>V20, стр. 290–305: инициатива, атака, уклонение, урон, поглощение, броня, раны и лечение. Оружие — таблицы стр. 299–301.</p><p>Игровая сцена упрощена: одиночные удары и выстрелы, без захватов, прицеливания, очередей, разоружения, среды и клановых изъянов. При дистанционном старте бой в эффективной зоне; подход занимает основное действие. Боеприпасы в резерве не ограничены. При равной инициативе две атаки одновременны; прочие действия разрешаются в порядке участников. Провалы броска пока считаются промахами без дополнительных последствий. Бой завершается при потере боеспособности или через '+engine.maxRounds+' ходов.</p><p>В каталоге все точки и альтернативные силы из Вики, включая магические пути. Автоматические эффекты включаются только для выбранных сил. Величие не участвует в бою. Условия для сюжетных способностей и упрощённых адаптаций подтверждает игрок при выборе. Решения Рассказчика относятся только к текущей настройке арены. V5-адаптации расходуют кровь вместо проверки Голода. Приказы и ряд других сил имеют упрощённые правила дуэли; предполагаются понятный язык, видимость и зрительный контакт. Заклинания и превращения используют основное действие; расход крови ограничен поколением. Не моделируются специализации, кровавое усиление атрибутов и сложные сюжетные эффекты.</p></details>';
       return h;
     }
     function fighterCard(f,slot){
@@ -149,10 +164,19 @@
           else if(fieldName==='armor')cfg.armor=Math.max(0,Math.min(5,Math.floor(Number(value)||0)));
           else if(fieldName==='celerityLimit')cfg.celerityLimit=Math.max(0,Math.min(9,Number(value)||0));
           else if(fieldName==='tactic')cfg.tactic=value==='aggressive'?'aggressive':'balanced';
+          else if(fieldName.indexOf('story:')===0){
+            var parts=fieldName.split(':'), key=parts[2], sid=parts[1];
+            var power=disc.catalog.find(function(x){return x.id===sid&&x.mode==='story';});
+            if(power&&['effect','amount','blood','will','pool','difficulty'].includes(key)){
+              var setting=cfg.story[sid]||(cfg.story[sid]={amount:1,blood:0,will:0,pool:0,difficulty:6});
+              setting[key]=key==='effect'?value:Number(value);cfg.powers[sid]=!!setting.effect;
+              if(setting.effect&&power.edition==='V5 → V20')disc.catalog.forEach(function(x){if(x.id!==sid&&x.group===power.group&&x.min===power.min){cfg.powers[x.id]=false;delete cfg.story[x.id];}});
+            }
+          }
           else if(fieldName.indexOf('power:')===0){
             var id=fieldName.slice(6), c=pair()[slot], p=disc.catalog.find(function(x){return x.id===id;});
             if(p&&p.mode!=='manual'&&disc.available(c,id)){
-              if(checked&&p.edition==='V5 → V20')disc.catalog.forEach(function(x){if(x.id!==id&&x.group===p.group&&x.min===p.min)cfg.powers[x.id]=false;});
+              if(checked&&p.edition==='V5 → V20')disc.catalog.forEach(function(x){if(x.id!==id&&x.group===p.group&&x.min===p.min){cfg.powers[x.id]=false;delete cfg.story[x.id];}});
               cfg.powers[id]=Boolean(checked);
             }
           }

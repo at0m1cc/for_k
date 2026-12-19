@@ -55,8 +55,9 @@
   }
   function magic(p){return /^(тауматургия|некромантия|чародейство)/.test(p.discipline);}
   function canPower(a,b,p){
+    if(a.muted&&['command','mesmerize','paradox','riddle','crescendo'].includes(p.id))return false;
     if(has(a,'Сопротивляемость чарам')&&magic(p))return false;
-    if(p.dominate&&(has(a,'Слепота')||has(b,'Слепота')))return false;
+    if(p.dominate&&!a.touch&&(has(a,'Слепота')||has(b,'Слепота')))return false;
     if(['command','mesmerize','paradox','riddle','crescendo'].includes(p.id)&&(has(a,'Немота')||has(b,'Глухота')))return false;
     if(p.blood&&!canUseBlood(a))return false;
     return true;

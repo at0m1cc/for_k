@@ -42,7 +42,7 @@
   function selected(f,id) { return Boolean(f.config && f.config.powers && f.config.powers[id]) && available(f,id); }
   function spend(f,n,exception) {
     var actual=Traits.cost(f,n);
-    if ((n&&!Traits.canUseBlood(f)) || f.blood < actual || (!exception && f.spent+n > f.perTurn)) return false;
+    if ((n&&f.noBlood)||(n&&!Traits.canUseBlood(f)) || f.blood < actual || (!exception && f.spent+n > f.perTurn)) return false;
     f.blood-=actual;
     if (!exception) f.spent+=n;
     return true;
@@ -191,7 +191,7 @@
   function entries(f) {return catalog.filter(function(p){return rating(f,p.discipline)>=p.min;});}
   function gen(f){return parseInt(f.generation,10)||13;}
   function value(f,key){return key==='will'?f.willpower:Number((f.attrs||{})[key]||(f.abil||{})[key]||(f.virtues||{})[key]||0);}
-  function mentalBonus(f){return (selected(f,'unswayable')?rating(f,'стойкость'):0)+(f.active.graveCold?1:0);}
+  function mentalBonus(f){return (f.ward||0)+ (selected(f,'unswayable')?rating(f,'стойкость'):0)+(f.active.graveCold?1:0);}
   function difficulty(key,b){
     if(typeof key==='number')return key;
     return ({targetWill:b.willpower+(b.active.warCry?1:0),awarenessWits:value(b,'wits')+value(b,'awareness'),staminaPlus3:3+value(b,'stamina'),currentWillPlus2:b.will+2,selfControlPlus4:4+value(b,'selfControl'),targetStamina:value(b,'stamina'),perceptionControl:value(b,'perception')+value(b,'selfControl')})[key]||6;
@@ -215,7 +215,7 @@
   function chooseAction(fight,a,b) {
     var w=M.arenaWeapon(a.config.weapon);
     var options=powers.filter(function(p){
-      if(!Traits.canPower(a,b,p)||!['buff','control','spell'].includes(p.mode)||p.once&&a.used[p.id]||!selected(a,p.id)||!canPay(a,p)||(a.cooldowns[p.id]||0)>=fight.round)return false;
+      if(!['buff','control','spell'].includes(p.mode)||!a.config.powers[p.id]||!Traits.canPower(a,b,p)||a.noBlood&&p.blood||p.once&&a.used[p.id]||!selected(a,p.id)||!canPay(a,p)||(a.cooldowns[p.id]||0)>=fight.round)return false;
       if(p.blade && !(w.id==='claws'||['knife','sword','axe','stake'].includes(w.id)))return false;
       if(p.acid&&fight.distance>3*(value(a,'strength')+rating(a,'мощь')))return false;
       if(p.melee&&fight.distance>2||p.unarmed&&w.skill!=='brawl'||p.dominate&&gen(a)>gen(b))return false;
@@ -278,6 +278,7 @@
       buff(a,p,r,ctx);return;
     }
     if(p.mode==='control'){
+      if(p.id==='earthshock'&&b.anchor){ctx.log('Упорство земли удерживает цель на ногах.');return;}
       if(p.id==='rigor'){
         b.rigorUntil=ctx.round+r.successes-(b.acted?0:1);b.extra=0;ctx.log(b.name+': трупное окоченение ('+r.successes+' хода).');return;
       }
