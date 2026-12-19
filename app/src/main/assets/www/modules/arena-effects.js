@@ -470,7 +470,7 @@
     ctx.log(effects[k]+' · '+n);
   }
   function setup(f){
-    Object.assign(f,{past:[],aim:0,weak:0,guard:0,weaponLoss:0,aid:0,prepaid:{},grove:0});
+    Object.assign(f,{past:[],ward:0,aim:0,weak:0,guard:0,weaponLoss:0,aid:0,prepaid:{},grove:0});
     f.scenarios=rules(f);
   }
   function tick(a,b,ctx){
